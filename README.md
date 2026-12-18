@@ -1,0 +1,64 @@
+# ViceGaragePics
+
+<p align="center"><img src="images/banner.jpg" width="640" alt="Vice Garage Pics: classic sports cars lined up in the car park of Pegassi Tower"></p>
+
+A GTA VI **story mode** mod that shows a picture of each of your registered cars in the game's own car delivery app, which
+otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-vicegarage-suite) of plugins.
+
+- Every picture is of **your** car, with its paint and its parts, on a clear background.
+- A picture is taken when you register a car and when you change one at a mod shop. Pictures are kept as files, so they
+  come back instantly the next time you play.
+
+<p align="center"><img src="images/my-vehicles.jpg" height="420" alt="The car delivery app with a picture of each car">&nbsp;<img src="images/garage.jpg" height="420" alt="The app's garage list with pictures">&nbsp;<img src="images/updated.jpg" height="420" alt="The '72 Tulip's picture after a repaint"><br>The game's car delivery app, with a picture of each of your cars. On the right, the '72 Tulip after a repaint: its picture follows.</p>
+
+Offline story mode only. This repo contains no game files.
+
+## Requires VISE
+
+**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 0.5.2 or later.** VISE is a separate, free
+project that loads mods into the game. Download it from the [VISE releases page](https://github.com/letilav0/VISE/releases)
+and install it first.
+
+## Part of the ViceGarage suite
+
+ViceGaragePics is one of a set of plugins that overhaul how the game keeps your cars.
+
+- [ViceGarage](https://github.com/vicegarage/vicegarage): turns the car park of Pegassi Tower into a garage of your own,
+  with 118 spots.
+- ViceGaragePics (this one): a picture of each of your cars in the car delivery app.
+
+## Before you install
+
+> **Early work in progress.**
+
+- It doesn't change your save. The pictures are kept in a `ViceGaragePics` folder next to the mod.
+- A picture takes about three seconds per car. You can keep playing, while it's taken.
+
+## Install
+
+1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases). It goes in the folder of the program that runs
+   the game, and makes a `plugins` folder there.
+2. Download the zip from this repo's Releases page and copy `ViceGaragePics.asi` into that `plugins` folder. You can also
+   build it yourself (below).
+3. Start the game and load your story save. Pictures of the cars you already have are taken within the first minute.
+
+If something doesn't work, look for the lines that start with `ViceGaragePics:` in `vise.log`, next to `vise_core.dll`.
+
+## Build
+
+You need Visual Studio 2022 or later (Desktop development with C++), CMake 3.21+ and git.
+
+```
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release --target ViceGaragePics
+```
+
+The result is `build\Release\ViceGaragePics.asi`. It needs nothing else at build time: VISE's plugin header is in
+`external/vise`.
+
+## Credits
+
+[VISE](https://github.com/letilav0/VISE) (MIT): its plugin header is in `external/vise`, with its licence.
+The native names and the way their arguments are laid out (`src/nat.h`, `src/natives_used.h`) come from
+[ViceHook](https://github.com/0x000NULL/vicehook) (MIT) and its NativeDB (CC BY 4.0).
+Not affiliated with Rockstar Games or Take-Two Interactive.

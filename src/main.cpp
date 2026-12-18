@@ -486,6 +486,12 @@ void make(const std::vector<cars::Car>& missing) {
 
 void sayWhatTheAppDid() {
     static uint32_t last = 0;
+    static bool saidFar = false;
+    if (!saidFar && app::g_far[0]) {
+        saidFar = true;
+        logf("app: a list was left alone for where it lies: page %llX, list %llX, array %llX", static_cast<unsigned long long>(app::g_far[0]), static_cast<unsigned long long>(app::g_far[1]),
+             static_cast<unsigned long long>(app::g_far[2]));
+    }
     const auto& s = app::g_seen;
     const uint32_t now = s.rows + s.images;
     if (now == last) return;
@@ -686,4 +692,4 @@ void stop() {
     if (camera::g_hooked) Sleep(150), app::leave(), app::uninstall(), camera::putBack(), Sleep(100);
 }
 
-const entry::Mod entry::mod{"ViceGaragePics", "0.1.0", start, stop, script};
+const entry::Mod entry::mod{"ViceGaragePics", "0.1.1", start, stop, script};

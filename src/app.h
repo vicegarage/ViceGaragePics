@@ -91,7 +91,16 @@ struct Counters { std::atomic<uint32_t> rows{0}, given{0}, odd{0}, images{0}, gr
 inline std::atomic<uint32_t> g_oddRow{0}, g_oddWhy{0};
 inline std::atomic<double> g_searchMs{0};
 
-inline bool inScript(uint64_t p) { return p >= 0x280000000 && p < 0x290000000 && !(p & 7); }
+// Script memory lies elsewhere under another runner (issue #1: larp-amd at 0x1A839C0000, vodka at 0x284000000). So an address counts when it is close to the page
+// the game is adding a row to, which is script memory itself. Only the address is looked at, nothing is asked of Windows: a search tries thousands.
+constexpr uint64_t kScriptSize = 0x10000000;
+constexpr bool nearPage(uint64_t p, uint64_t page) { return p >= 0x10000 && !(p & 7) && (p > page ? p - page : page - p) < kScriptSize; }
+static_assert(nearPage(0x1A839C31A8, 0x1A839C2E20) && nearPage(0x1A839CF510, 0x1A839C2E20) && nearPage(0x1A839C18F0, 0x1A839C2E20));  // larp-amd 4.7.3
+static_assert(nearPage(0x280000000, 0x28FFFFFF8) && nearPage(0x28FFFFFF8, 0x280000000));  // all of what 0.1.0 took
+static_assert(!nearPage(0, 0x1000) && !nearPage(0x284126F24, 0x284126F20) && !nearPage(0x7FF821020000, 0x284126F20) && !nearPage(0x1A839C31A8, 0x284126F20));
+inline uint64_t g_page = 0;  // the page now being filled; row thread only
+inline bool inScript(uint64_t p) { return nearPage(p, g_page); }
+inline std::atomic<uint64_t> g_far[3];  // the first list turned down for its address: page, list, array; for the log
 
 // The keys of a list of cars; false when it is no such list: at least half of them have to be cars the game has saved. One that isn't must not cost the others their pictures.
 inline bool keysOf(uint64_t list, const std::vector<cars::Car>& saved, std::vector<uint32_t>& keys) {
@@ -130,7 +139,7 @@ inline int listsAt(const uint64_t (&at)[3], const std::vector<cars::Car>& saved,
 inline bool scan(uint64_t field, uint32_t back, uint32_t ahead, const std::vector<cars::Car>& saved, std::vector<uint32_t>& out, uint64_t (&lists)[3], uint64_t& slot) {
     static std::vector<uint64_t> mem;
     const uint64_t end = (field & ~uint64_t{0xFFF}) + ahead, start = end - back - ahead;
-    if (start < 0x280000000) return false;
+    if (field < 0x10000 + uint64_t{back}) return false;
     mem.assign((back + ahead) / 8, 0);
     for (uint64_t p = start; p < end; p += 0x1000) {  // a page that cannot be read stays 0; it is asked first, as a fault is slow
         MEMORY_BASIC_INFORMATION m;
@@ -198,6 +207,8 @@ inline RowAdded g_rowAdded = nullptr;
 inline void dress(uint64_t field) {
     const uint64_t list = get<uint64_t>(field), array = get<uint64_t>(list + 8);
     const uint32_t n = get<uint32_t>(list + 0x10);
+    g_page = field;
+    if (list && array && n && n <= 1000 && (!inScript(list) || !inScript(array)) && !g_far[0]) g_far[1] = list, g_far[2] = array, g_far[0] = field;
     if (!inScript(list) || !inScript(array) || !n || n > 1000 || n > get<uint32_t>(array + 8) || get<uint32_t>(array + 0x10) != 8) return;
     std::vector<uint32_t> keys;
     for (uint32_t i = 0; i < n; i++) {

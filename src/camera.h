@@ -18,6 +18,9 @@ constexpr uint32_t kMarkA = 0x25E83D0, kMarkB = 0x25EB040, kMarkCallA = 0x15B553
 // When 0x25E6AF0 says no, the game starts it at 0 = empty instead, without a hole. This is its call inside the mirror's clearing.
 constexpr uint32_t kHole = 0x25E6AF0, kHoleCall = 0x25E6CB6;
 constexpr CodeSum kHoleCode{kHoleCall, 5, 0x9B3C9D16CE8EDC9Eull};
+// The last step of the mirror's drawing: its layers are handed over to be read. Its call in the drawing itself.
+constexpr uint32_t kDone = 0x25E7060, kDoneCall = 0x329C0D1;
+constexpr CodeSum kDoneCode{kDoneCall, 5, 0xBD3CFA16AED365A1ull};
 // "May this mirror see outside?" (bit 6 of the switches): only then does its camera get the outdoor world and outdoor kinds of things. Its three calls, all in the mirror's own code.
 constexpr uint32_t kOutside = 0xCDFF20, kOutsideCalls[3] = {0x1337066, 0x329B6B1, 0xCDFEA5};
 constexpr CodeSum kOutsideCode[3] = {{kOutsideCalls[0], 5, 0x7C14B144AF77227Bull}, {kOutsideCalls[1], 5, 0x69C8F5E402D72012ull}, {kOutsideCalls[2], 5, 0x78A119F931F3F3B1ull}};
@@ -110,6 +113,10 @@ inline bool hkHole() {
     onDrawingThread();
     return g_drawing ? false : g_hole();
 }
+void onDrawn();
+using Done = void (*)();
+inline Done g_done = nullptr;
+inline void hkDone() { g_done(), onDrawn(); }
 inline bool hkOutside() { return g_drawing || g_outside(); }
 // Is our mirror being drawn? Not while the game shows a mirror of its own, and not while it draws no mirrors at all. id and state for the log.
 inline bool drawing(int* id = nullptr, uint32_t* state = nullptr) {
@@ -194,26 +201,26 @@ inline bool callTo(uint32_t call, int32_t distance) {
 }
 
 inline void putBack() {
-    callTo(kMirrorCall, distance(kMirrorCall, kSetCamera)), callTo(kFindCall, distance(kFindCall, kFindMirror)), callTo(kHoleCall, distance(kHoleCall, kHole));
+    callTo(kMirrorCall, distance(kMirrorCall, kSetCamera)), callTo(kFindCall, distance(kFindCall, kFindMirror)), callTo(kHoleCall, distance(kHoleCall, kHole)), callTo(kDoneCall, distance(kDoneCall, kDone));
     for (int i = 0; i < 3; i++) callTo(kOutsideCalls[i], distance(kOutsideCalls[i], kOutside));
 }
 
 inline bool install() {
-    if (!codeIs(kSetCameraCode) || !codeIs(kMirrorCode) || !codeIs(kFindCode) || !codeIs(kHoleCode) || !codeIs(kOutsideCode[0]) || !codeIs(kOutsideCode[1]) ||
+    if (!codeIs(kSetCameraCode) || !codeIs(kMirrorCode) || !codeIs(kFindCode) || !codeIs(kHoleCode) || !codeIs(kDoneCode) || !codeIs(kOutsideCode[0]) || !codeIs(kOutsideCode[1]) ||
         !codeIs(kOutsideCode[2]))
         return logf("the game's code is not what was expected: nothing hooked"), false;
     g_real = reinterpret_cast<SetCamera>(g_base + kSetCamera);
     g_playerCamera = reinterpret_cast<PlayerCamera>(g_base + kPlayerCamera);
     g_find = reinterpret_cast<FindMirror>(g_base + kFindMirror);
-    g_hole = reinterpret_cast<Hole>(g_base + kHole), g_outside = reinterpret_cast<Hole>(g_base + kOutside);
+    g_done = reinterpret_cast<Done>(g_base + kDone), g_hole = reinterpret_cast<Hole>(g_base + kHole), g_outside = reinterpret_cast<Hole>(g_base + kOutside);
     // A jump to our function, close enough to the game's code for a call to reach.
     for (uintptr_t at = (reinterpret_cast<uintptr_t>(g_base) & ~uintptr_t(0xFFFF)) - 0x10000, i = 0; !g_relay && i < 0x4000; i++, at -= 0x10000)
         g_relay = static_cast<uint8_t*>(VirtualAlloc(reinterpret_cast<void*>(at), 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     if (!g_relay) return logf("no memory near the game's code: nothing hooked"), false;
     const uint8_t jump[6] = {0xFF, 0x25, 0, 0, 0, 0};
-    void* to[6] = {reinterpret_cast<void*>(hkSetCamera), reinterpret_cast<void*>(hkFindMirror), reinterpret_cast<void*>(hkHole), reinterpret_cast<void*>(hkOutside), reinterpret_cast<void*>(hkOutside), reinterpret_cast<void*>(hkOutside)};
-    const uint32_t call[6] = {kMirrorCall, kFindCall, kHoleCall, kOutsideCalls[0], kOutsideCalls[1], kOutsideCalls[2]};
-    for (int i = 0; i < 6; i++) {
+    void* to[7] = {reinterpret_cast<void*>(hkDone), reinterpret_cast<void*>(hkSetCamera), reinterpret_cast<void*>(hkFindMirror), reinterpret_cast<void*>(hkHole), reinterpret_cast<void*>(hkOutside), reinterpret_cast<void*>(hkOutside), reinterpret_cast<void*>(hkOutside)};
+    const uint32_t call[7] = {kDoneCall, kMirrorCall, kFindCall, kHoleCall, kOutsideCalls[0], kOutsideCalls[1], kOutsideCalls[2]};
+    for (int i = 0; i < 7; i++) {
         uint8_t* page = g_relay + i * 16;
         memcpy(page, jump, 6);
         memcpy(page + 6, &to[i], 8);
@@ -239,14 +246,19 @@ inline void hold() {
 }
 
 // ---- Copies and textures ----
-// All of it happens on the drawing thread, where the mirror's layers are about to be cleared (its context then has a list open), so they still hold the frame before.
+// All of it happens on the drawing thread while the mirror is drawn (its context then has a list open). The copy is taken right behind the mirror's drawing: later the layers' memory
+// may be given to something else drawn in the same frame (on cards with little memory it is).
 // The game's own functions, as its photo code and its video player use them: an item that copies a texture's first level, the copy into it (recorded, not waited for),
 // its release; a texture's description (14 bytes), a texture made from pixels, its release.
 constexpr uint32_t kItemNew = 0x5CAC460, kItemCopy = 0x979650, kItemFreeCopy = 0x1F79130, kItemFree = 0x18EF680, kTexDesc = 0x501F4A0, kTexNew = 0x5204E60, kTexLock = 0x5121690, kTexUnlock = 0x4E8ABE0;
 constexpr uint32_t kFinished = 0x7658968, kLayers = 0x76585A0;  // the mirror's colour layers: paint colour, surface direction, ...
+// What a texture is used for next, told the way the game tells it before its own copies. The card may keep a layer that was drawn into packed, and unpacks it only when told
+// that something else comes next. Said of a texture for the first time in a list, the game sends it ahead of the whole list; from the second time on it stands where it was said.
+constexpr uint32_t kStateAsk = 0x4DBCE00, kStateSend = 0x4E34020, kTextureCount = 0xA943AB8;
+constexpr uint16_t kRead = 0x103, kCopyFrom = 0x118;
 constexpr CodeSum kStillCode[] = {{kItemNew, 8, 0x630C1CBC810CD398ull}, {kItemCopy, 8, 0x8D2A78D8959EC45Eull}, {kItemFreeCopy, 8, 0x08AE6B056265385Cull},
     {kItemFree, 8, 0x9D526B698567FC3Cull}, {kTexDesc, 8, 0xC20A471A2AEFF874ull}, {kTexNew, 8, 0xE2EAC57E42B80A6Eull}, {kTexLock, 8, 0x1D8C6E68BC5519D1ull},
-    {kTexUnlock, 8, 0x56CF3D0F4BF2505Full}};
+    {kTexUnlock, 8, 0x56CF3D0F4BF2505Full}, {kStateAsk, 24, 0x2230E5ED0D3AECDBull}, {kStateSend, 16, 0x44659014E96B6F0Dull}};
 
 
 struct Grab { uint64_t texture = 0, item = 0; };
@@ -280,6 +292,19 @@ inline uint64_t drawingContext() {
     return block ? *reinterpret_cast<uint64_t*>(block + 0x12A8) : 0;
 }
 
+inline bool layersAre(uint64_t context, uint16_t state) {
+    for (const Grab& g : g_grabs) {
+        if (!g.item) continue;
+        if (static_cast<uint16_t>(get<uint16_t>(g.texture + 0x12) - 1) >= *reinterpret_cast<uint16_t*>(g_base + kTextureCount)) return false;
+        alignas(8) uint8_t all[8];  // every part of it
+        memset(all, 0xFF, sizeof(all));
+        *reinterpret_cast<uint8_t*>(context + 0x121A4) = 1;
+        game<void>(kStateAsk, context, uint64_t{0}, g.texture, static_cast<void*>(all), static_cast<uint32_t>(state));
+    }
+    game<void>(kStateSend, context + 0x12780);
+    return true;
+}
+
 inline int stillStep(int what) {
     __try {
         const uint64_t context = drawingContext();
@@ -298,10 +323,15 @@ inline int stillStep(int what) {
                 if (!ours || (!wanted && !g_more)) continue;
                 g_grabs[i].texture = from[i];
                 g_grabs[i].item = game<uint64_t>(kItemNew, from[i]);
-                if (!g_grabs[i].item) { if (wanted) return -1; continue; }
-                *reinterpret_cast<uint8_t*>(context + 0x121A4) = 1;
-                game<void>(kItemCopy, context, g_grabs[i].item);
+                if (!g_grabs[i].item && wanted) return -1;
             }
+            if (!layersAre(context, kRead) || !layersAre(context, kCopyFrom)) return -1;
+            for (const Grab& g : g_grabs) {
+                if (!g.item) continue;
+                *reinterpret_cast<uint8_t*>(context + 0x121A4) = 1;
+                game<void>(kItemCopy, context, g.item);
+            }
+            layersAre(context, kRead);  // as the game left them
             return 2;
         }
         if (what == 3) {
@@ -336,7 +366,10 @@ inline int stillStep(int what) {
 inline void onDrawingThread() {
     g_drawn++;
     const int what = g_step;
-    if (what == 1 || what == 3 || what == 4 || what == 5) g_step = stillStep(what);
+    if (what == 3 || what == 4 || what == 5) g_step = stillStep(what);
+}
+inline void onDrawn() {
+    if (g_step == 1) g_step = stillStep(1);
 }
 
 inline void frame() { hold(), ::frame(); }

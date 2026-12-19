@@ -557,7 +557,7 @@ void install() {
 void script() {
     while (host::gameBuild() != kBuild) host::wait(1000);
     g_base = host::gameBase();
-    logf("loaded, pictures in %s", g_folder.c_str());
+    logf("%s loaded, pictures in %s", entry::mod.version, g_folder.c_str());
     if (!g_base || !camera::codeAsExpected() || !camera::install()) return (void)logf("nothing was changed in the game");
     if (!app::install()) return;
     events::install();
@@ -692,4 +692,4 @@ void stop() {
     if (camera::g_hooked) Sleep(150), app::leave(), app::uninstall(), camera::putBack(), Sleep(100);
 }
 
-const entry::Mod entry::mod{"ViceGaragePics", "0.1.1", start, stop, script};
+const entry::Mod entry::mod{"ViceGaragePics", "0.1.2", start, stop, script};

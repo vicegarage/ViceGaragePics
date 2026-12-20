@@ -10,6 +10,8 @@ otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-v
   come back instantly the next time you play.
 - The pause menu has a **ViceGarage** page, shared with ViceGarage. **Take all pictures again** is there, for when you want new ones.
 
+<p align="center"><img src="images/menu.jpg" width="800" alt="Take all pictures again on the ViceGarage page in the pause menu"></p>
+
 <p align="center"><img src="images/my-vehicles.jpg" height="420" alt="The car delivery app with a picture of each car">&nbsp;<img src="images/garage.jpg" height="420" alt="The app's garage list with pictures">&nbsp;<img src="images/updated.jpg" height="420" alt="The '72 Tulip's picture after a repaint"><br>The game's car delivery app, with a picture of each of your cars. On the right, the '72 Tulip after a repaint: its picture follows.</p>
 
 Offline story mode only. This repo contains no game files.

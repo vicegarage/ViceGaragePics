@@ -15,7 +15,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 # A VISE plugin: VISE (https://github.com/letilav0/VISE) loads the .asi from its plugins folder and hands it a table of
 # calls, which external/vise/include/vise.h describes. Nothing of VISE is linked in.
 add_library(ViceGaragePics SHARED
-  src/main.cpp src/entry.cpp src/host.cpp)
+  src/main.cpp src/entry.cpp src/host.cpp src/family.cpp src/family_page.cpp)
 target_include_directories(ViceGaragePics PRIVATE
   src
   external/vise/include)

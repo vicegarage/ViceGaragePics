@@ -4,6 +4,7 @@
 #include <map>
 #include <thread>
 #include "app.h"
+#include "family.h"
 #include "volume.h"
 
 namespace {
@@ -360,6 +361,7 @@ bool show(const cars::Car& c, std::vector<uint32_t> pixels) {
 
 // A picture that came to nothing is tried again, each time a little later, for as long as it takes.
 struct Again { uint64_t at = 0; int tries = 0; };
+std::atomic<int> g_left{0};  // those still to be photographed because the player asked
 std::map<uint32_t, Again> g_again;  // by car
 void wait(uint32_t key) {
     Again& a = g_again[key];
@@ -468,7 +470,7 @@ void make(const std::vector<cars::Car>& missing) {
                             ok = drawn >= 0 && drawn <= 2;
                         }
                         ok = ok && shoot(c, pixels) && show(c, pixels);
-                        if (ok) save(c, pixels), g_again.erase(c.key), made++;
+                        if (ok) save(c, pixels), g_again.erase(c.key), made++, g_left -= g_left > 0;
                     }
                     if (!ok) wait(c.key);
                     g_forced = 0;
@@ -522,8 +524,35 @@ int detailLevel(Vehicle v) {
     return r && readable(r + 0x4AC, 4) ? *reinterpret_cast<int32_t*>(r + 0x4AC) : -1;
 }
 
+// ---- The section in the menu of the ViceGarage family (family.h) ----
+namespace menu {
+std::atomic<int> g_cars{-1};  // the player's cars, -1 as long as they aren't known
+std::atomic<bool> g_asked{false};
+int32_t rows(family::Row* out, int32_t room) {
+    if (room < 1) return 0;
+    family::Row& r = out[0] = {sizeof(family::Row)};
+    const int cars = g_cars, left = g_left;
+    snprintf(r.label, sizeof(r.label), "Take all pictures again");
+    if (g_asked || left > 0) {
+        if (g_asked) snprintf(r.state, sizeof(r.state), "Starts when you are back");
+        else snprintf(r.state, sizeof(r.state), "%d still to do", left);
+        snprintf(r.note, sizeof(r.note), "The pictures are taken while you play, outdoors. Each old one stays until its new one is done.");
+        return 1;
+    }
+    if (cars >= 0) snprintf(r.state, sizeof(r.state), cars == 1 ? "%d car" : "%d cars", cars);
+    snprintf(r.note, sizeof(r.note), "For when a car in the delivery app doesn't look as it does now. The pictures are taken while you play, outdoors.");
+    if (cars <= 0) return 1;
+    r.does = family::kCanSelect;
+    snprintf(r.select, sizeof(r.select), "take them");
+    snprintf(r.ask, sizeof(r.ask), "Take new pictures of all your cars?");
+    return 1;
+}
+void press(int32_t, int32_t) { g_asked = true; }
+family::Section g_section{sizeof(family::Section), 10, "ViceGaragePics", "", rows, press};
+}  // namespace menu
+
 namespace events {
-std::atomic<uint32_t> g_why{0};  // 1 the start, 2 a save was loaded, 4 a car's look was stored, 8 a car was linked to its owner (registered, delivered, put away)
+std::atomic<uint32_t> g_why{0};  // 1 the start, 2 a save was loaded, 4 a car's look was stored, 8 a car was linked to its owner (registered, delivered, put away), 16 the player asked for all anew
 std::atomic<uint64_t> g_at{0};
 void happened(uint32_t what) { g_at = GetTickCount64(), g_why |= what; }
 
@@ -560,7 +589,15 @@ void script() {
     logf("ready");
     events::g_why = 1;  // the plugin may be loaded in the middle of a game
     uint64_t again = 0;  // when a picture that came to nothing is due
+    std::vector<uint32_t> anew;  // the cars to be photographed though their picture is right
     for (;; frame()) {
+        family::keep();
+        if (menu::g_asked.exchange(false)) {
+            for (const cars::Car& c : cars::all())
+                if (std::find(anew.begin(), anew.end(), c.key) == anew.end()) anew.push_back(c.key);
+            g_left = static_cast<int>(anew.size());
+            events::happened(16);
+        }
         const uint64_t now = GetTickCount64();
         // Before the plugin is loaded anew (tests only) it has to take its studio down: nothing can be removed once it is unloaded, and the panels of a dozen
         // studios left behind filled one of the game's pools (the game stopped, 2026-12-17). A file named "stop" asks for it; the answer is in the log.
@@ -615,13 +652,15 @@ void script() {
         for (const cars::Car& c : cars::all()) {
             known++;
             const auto p = app::g_pictures.find(c.key);
-            if (p == app::g_pictures.end() || p->second.look != c.look) {
+            const bool asked = std::find(anew.begin(), anew.end(), c.key) != anew.end();
+            if (p == app::g_pictures.end() || p->second.look != c.look || asked) {
                 todo.push_back(c);
                 char b[80];
                 if (p == app::g_pictures.end()) snprintf(b, sizeof(b), "it has no picture yet");
+                else if (p->second.look == c.look) snprintf(b, sizeof(b), "the player asked");
                 else snprintf(b, sizeof(b), "its look changed from %016llX to %016llX", static_cast<unsigned long long>(p->second.look), static_cast<unsigned long long>(c.look));
                 because[c.key] = b;
-                if (const auto w = seenParts.find(c.key); p != app::g_pictures.end() && w != seenParts.end()) {  // which of it changed
+                if (const auto w = seenParts.find(c.key); p != app::g_pictures.end() && p->second.look != c.look && w != seenParts.end()) {  // which of it changed
                     const cars::LookParts& o = w->second;
                     const cars::LookParts& m = c.made;
                     std::string d;
@@ -643,12 +682,18 @@ void script() {
             }
             seenParts[c.key] = c.made;
         }
+        menu::g_cars = known;
         QueryPerformanceCounter(&t1), QueryPerformanceFrequency(&rate);
         if (why != 8 || !todo.empty())
-            logf("check because of%s%s%s%s%s: %d cars, %d without their picture, %.2f ms", why & 1 ? " the start" : "", why & 2 ? " a loaded save" : "", why & 4 ? " a stored look" : "", why & 8 ? " a car linked to its owner" : "", due ? " an earlier try" : "", known,
+            logf("check because of%s%s%s%s%s%s: %d cars, %d without their picture, %.2f ms", why & 1 ? " the start" : "", why & 2 ? " a loaded save" : "", why & 4 ? " a stored look" : "", why & 8 ? " a car linked to its owner" : "", why & 16 ? " the menu" : "", due ? " an earlier try" : "", known,
                 static_cast<int>(todo.size()), (t1.QuadPart - t0.QuadPart) * 1000.0 / rate.QuadPart);
         if (todo.empty()) continue;
+        std::vector<cars::Car> asked_;
+        for (size_t i = 0; i < todo.size();)  // not from their files: those have the old pictures
+            if (app::g_pictures.count(todo[i].key) && std::find(anew.begin(), anew.end(), todo[i].key) != anew.end()) asked_.push_back(todo[i]), todo.erase(todo.begin() + i);
+            else i++;
         fromFiles(todo);
+        todo.insert(todo.end(), asked_.begin(), asked_.end());
         // A copy of a saved car needs one of the game's 8 presets (cars.h). When something has taken all of them (seen 2026-12-18: the game's own car flows,
         // never given back), nothing can be made: no studio, no tries, until one is free again; the next event looks again.
         static bool saidFull = false;
@@ -664,6 +709,9 @@ void script() {
         for (const cars::Car& c : todo)
             if (const auto w = g_again.find(c.key); w == g_again.end() || w->second.at <= GetTickCount64() || why) ready.push_back(c);
         if (!ready.empty()) make(ready);
+        for (const cars::Car& c : ready)  // one that failed is tried again with the others
+            if (!g_again.count(c.key)) anew.erase(std::remove(anew.begin(), anew.end(), c.key), anew.end());
+        g_left = static_cast<int>(anew.size());
         for (const cars::Car& c : todo)
             if (const auto w = g_again.find(c.key); w != g_again.end()) again = again ? (std::min)(again, w->second.at) : w->second.at;
     }
@@ -680,11 +728,14 @@ const char* start() {
     const std::string hot = "\\.vise-hot";
     if (folder.size() > hot.size() && !_stricmp(folder.c_str() + folder.size() - hot.size(), hot.c_str())) folder.resize(folder.size() - hot.size());
     g_folder = folder + "\\ViceGaragePics\\";
+    snprintf(menu::g_section.version, sizeof(menu::g_section.version), "%s", entry::mod.version);
+    family::join(&menu::g_section);
     return nullptr;
 }
 void stop() {
+    family::leave();
     camera::g_on = false;
     if (camera::g_hooked) Sleep(150), app::leave(), app::uninstall(), camera::putBack(), Sleep(100);
 }
 
-const entry::Mod entry::mod{"ViceGaragePics", "0.1.3", start, stop, script};
+const entry::Mod entry::mod{"ViceGaragePics", "0.2.0", start, stop, script};

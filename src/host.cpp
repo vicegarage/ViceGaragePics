@@ -63,6 +63,7 @@ const char* take(const vise_host_api_v1* a) {
 
 void drop() { g_api = nullptr, g_hookCount = 0; }
 bool taken() { return g_api != nullptr; }
+const vise_host_api_v1* api() { return g_api; }
 
 uint8_t* gameBase() { return g_api ? g_base : nullptr; }
 uint32_t gameBuild() { return g_build; }

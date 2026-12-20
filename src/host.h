@@ -12,6 +12,7 @@ const char* take(const vise_host_api_v1* api);
 // From vise_plugin_shutdown: after it nothing here calls VISE any more.
 void drop();
 bool taken();
+const vise_host_api_v1* api();  // null once dropped
 
 uint8_t* gameBase();
 uint32_t gameBuild();  // the time stamp in the game image's header

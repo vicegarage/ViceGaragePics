@@ -28,6 +28,12 @@ template <class... A> void logf(const char* f, A... a) {
 inline bool copy(void* d, const void* s, size_t n) {
     __try { memcpy(d, s, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+// Asked of Windows, without trying: for a number that may not be an address at all (a failed read is caught, but some runners log each one).
+inline bool readable(uint64_t at, size_t n) {
+    MEMORY_BASIC_INFORMATION m{};
+    if (at < 0x10000 || !VirtualQuery(reinterpret_cast<void*>(at), &m, sizeof(m))) return false;
+    return m.State == MEM_COMMIT && !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) && at + n <= reinterpret_cast<uint64_t>(m.BaseAddress) + m.RegionSize;
+}
 template <class T> T get(uint64_t at) { T v{}; copy(&v, reinterpret_cast<const void*>(at), sizeof(v)); return v; }
 // That the game's code at a place is the one this plugin was made for (build 1.0.2.1): a checksum (FNV-1a) of its first bytes, so that none of the
 // game's code is kept in this plugin.

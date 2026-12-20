@@ -508,11 +508,6 @@ void sayWhatTheAppDid() {
 }
 
 // ---- How detailed the car in the studio is drawn ----
-bool readable(uint64_t at, size_t n) {
-    MEMORY_BASIC_INFORMATION m{};
-    if (at < 0x10000 || !VirtualQuery(reinterpret_cast<void*>(at), &m, sizeof(m))) return false;
-    return m.State == MEM_COMMIT && !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) && at + n <= reinterpret_cast<uint64_t>(m.BaseAddress) + m.RegionSize;
-}
 // The car's record that VEHICLE::IS_VEHICLE_HIGH_DETAIL reads: 0x4E68150(object +0x9C).
 uint64_t detailRecord(Vehicle v) {
     alignas(16) Vehicle h = v;
@@ -692,4 +687,4 @@ void stop() {
     if (camera::g_hooked) Sleep(150), app::leave(), app::uninstall(), camera::putBack(), Sleep(100);
 }
 
-const entry::Mod entry::mod{"ViceGaragePics", "0.1.2", start, stop, script};
+const entry::Mod entry::mod{"ViceGaragePics", "0.1.3", start, stop, script};

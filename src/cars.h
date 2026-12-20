@@ -48,7 +48,10 @@ inline void carsUnder(uint64_t item, int depth, int& left, std::vector<uint32_t>
     struct Item { uint64_t kind, children; uint16_t count; uint8_t pad[0x36]; uint64_t part; uint8_t pad2[0x18]; uint32_t key; } i{};
 #pragma pack(pop)
     static_assert(offsetof(Item, part) == 0x48 && offsetof(Item, key) == 0x68);
-    if (!item || item & 7 || depth > 8 || --left < 0 || !copy(&i, reinterpret_cast<const void*>(item), sizeof(i)) || i.kind < b + kItemFrom || i.kind >= b + kItemTo) return;
+    if (!item || item & 7 || depth > 8 || --left < 0) return;
+    // The inventory's own slots are tried one by one and some hold plain numbers (issue #2); what hangs below an item is always an address.
+    if (!depth && !readable(item, sizeof(i))) return;
+    if (!copy(&i, reinterpret_cast<const void*>(item), sizeof(i)) || i.kind < b + kItemFrom || i.kind >= b + kItemTo) return;
     if (i.part == b + kCarPart) {
         if (i.key && std::find(keys.begin(), keys.end(), i.key) == keys.end()) keys.push_back(i.key);
         return;

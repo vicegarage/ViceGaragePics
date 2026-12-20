@@ -2,6 +2,7 @@
 // Every saved car gets a still, taken by the game itself of a copy of the car in a small studio deep under the player, wherever they are. Stills are kept as files and
 // only made again when the car has changed. Nothing is drawn over the game, no camera switches, nothing in the save is touched.
 #include <map>
+#include <set>
 #include <thread>
 #include "app.h"
 #include "family.h"
@@ -649,8 +650,9 @@ void script() {
         std::map<uint32_t, std::string> because;  // why each car of todo is in it, for the log
         static std::map<uint32_t, cars::LookParts> seenParts;  // each car's look as it was made of the last time, to say what changed
         int known = 0;
+        std::set<uint32_t> seenNow;
         for (const cars::Car& c : cars::all()) {
-            known++;
+            known++, seenNow.insert(c.key);
             const auto p = app::g_pictures.find(c.key);
             const bool asked = std::find(anew.begin(), anew.end(), c.key) != anew.end();
             if (p == app::g_pictures.end() || p->second.look != c.look || asked) {
@@ -681,6 +683,10 @@ void script() {
                 }
             }
             seenParts[c.key] = c.made;
+        }
+        if (known) {  // a car sold, or another save loaded, before its turn
+            anew.erase(std::remove_if(anew.begin(), anew.end(), [&](uint32_t key) { return !seenNow.count(key); }), anew.end());
+            g_left = static_cast<int>(anew.size());
         }
         menu::g_cars = known;
         QueryPerformanceCounter(&t1), QueryPerformanceFrequency(&rate);

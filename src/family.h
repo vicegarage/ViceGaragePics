@@ -1,6 +1,7 @@
 // The "ViceGarage" entry in the game's pause menu, shared by all mods of the ViceGarage family. Every one of them has this same file and
 // family.cpp. The mod that starts first makes the entry; the others hand it their section. When it is taken out, another one takes over.
-// The layout of Row and Section is an agreement between mods of different ages: only ever add to the end, and go by size.
+// The layout of Row, Section and what they share is an agreement between mods of different ages: it stays as it is. A change of any of
+// them needs another name for the shared memory (family.cpp), and so an entry of its own.
 #pragma once
 #include <cstdint>
 

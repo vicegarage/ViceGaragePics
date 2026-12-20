@@ -175,29 +175,41 @@ void VISE_CALL draw(void*, const vise_draw_api_v1* d) {
     p.box(0, 0, across, 1080, kDark, 0.93f);
     p.box(left, 112, 8, 58, kPink, 1);
     p.text(left + 28, 110, "ViceGarage", 58, kWhite);
-    float y = 200;
+    constexpr float kTop = 200, kRoom = 650;  // below it: the note or the question, and the keys
+    int32_t heads = 0, above = 0;
+    for (int32_t i = 0; i < a.count; i++) {
+        heads += !i || a.of[i] != a.of[i - 1];
+        if (i == page.at) above = heads;
+    }
+    const Lay l = lay(a.count, heads, above, page.at, kRoom);
+    const auto seen = [&](float at, float high) { return at >= kTop - 1 && at + high <= kTop + kRoom + 1; };
+    const float high = l.pitch - 6, text = high < 44 ? high / 44 : 1;
+    float y = kTop - l.up;
     for (int32_t i = 0; i < a.count; i++) {
         if (!i || a.of[i] != a.of[i - 1]) {
-            y += i ? 24 : 0;
+            y += i ? kGap : 0;
             char title[64];
             snprintf(title, sizeof(title), "%s  %s", a.of[i]->name, a.of[i]->version);
-            p.text(left, y, title, 24, kTeal), y += 38;
+            if (seen(y, kTitle)) p.text(left, y, title, 24, kTeal);
+            y += kTitle;
         }
         const Row& r = a.rows[i];
-        const bool here = i == page.at;
-        p.box(left, y, wide, 52, here ? kPink : kWhite, here ? 1 : 0.07f, 4);
-        p.text(left + 20, y + 11, r.label, 30, kWhite);
-        p.text(left + 560, y + 13, r.state, 26, here ? kWhite : kGrey);
-        if (r.value[0]) {
+        const bool here = i == page.at, in = seen(y, high);
+        if (in) {
+            p.box(left, y, wide, high, here ? kPink : kWhite, here ? 1 : 0.07f, 4);
+            p.text(left + 20, y + (high - 30 * text) / 2, r.label, 30 * text, kWhite);
+            p.text(left + 560, y + (high - 26 * text) / 2, r.state, 26 * text, here ? kWhite : kGrey);
+        }
+        if (in && r.value[0]) {
             char v[48];
             snprintf(v, sizeof(v), here && r.does & kCanChange ? "<  %s  >" : "%s", r.value);
-            p.text(right - 20, y + 11, v, 30, kWhite, VISE_TEXT_ALIGN_RIGHT);
+            p.text(right - 20, y + (high - 30 * text) / 2, v, 30 * text, kWhite, VISE_TEXT_ALIGN_RIGHT);
         }
-        y += 58;
+        y += l.pitch;
     }
     if (page.at < a.count) {
         const Row& r = a.rows[page.at];
-        y += 20;
+        y = kTop + (l.high < kRoom ? l.high : kRoom) + 20;
         if (page.asking) {
             y = p.wrapped(left, y, wide, r.ask, 28, kWhite) + 14;
             for (int i = 0; i < 2; i++) {

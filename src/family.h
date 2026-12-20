@@ -39,4 +39,10 @@ struct Page {
     Does key(Key k, const Row* rows, int32_t count);
 };
 
+// Where the list goes: each row with its gap is pitch high, and all of it is moved up by so much. headsAbove: the sections' titles down to
+// the row at the focus, its own included. Rows get lower first; when they are as low as can be read, the list follows the focus.
+constexpr float kTitle = 38, kGap = 24, kHighest = 58, kLowest = 40;  // a section's title, the room between two sections, a row
+struct Lay { float pitch, up, high; };                                // high: the whole list
+Lay lay(int32_t rows, int32_t heads, int32_t headsAbove, int32_t at, float room);
+
 }  // namespace family

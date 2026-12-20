@@ -8,6 +8,7 @@ otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-v
 - Every picture is of **your** car, with its paint and its parts, on a clear background.
 - A picture is taken when you register a car and when you change one at a mod shop. Pictures are kept as files, so they
   come back instantly the next time you play.
+- The pause menu has a **ViceGarage** page, shared with ViceGarage. **Take all pictures again** is there, for when you want new ones.
 
 <p align="center"><img src="images/my-vehicles.jpg" height="420" alt="The car delivery app with a picture of each car">&nbsp;<img src="images/garage.jpg" height="420" alt="The app's garage list with pictures">&nbsp;<img src="images/updated.jpg" height="420" alt="The '72 Tulip's picture after a repaint"><br>The game's car delivery app, with a picture of each of your cars. On the right, the '72 Tulip after a repaint: its picture follows.</p>
 
@@ -15,7 +16,7 @@ Offline story mode only. This repo contains no game files.
 
 ## Requires VISE
 
-**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 0.5.2 or later.** VISE is a separate, free
+**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 0.8.0 or later.** VISE is a separate, free
 project that loads mods into the game. Download it from the [VISE releases page](https://github.com/letilav0/VISE/releases)
 and install it first.
 
@@ -23,8 +24,8 @@ and install it first.
 
 ViceGaragePics is one of a set of plugins that overhaul how the game keeps your cars.
 
-- [ViceGarage](https://github.com/vicegarage/vicegarage): turns the car park of Pegassi Tower into a garage of your own,
-  with 118 spots.
+- [ViceGarage](https://github.com/vicegarage/vicegarage): four parking lots to buy in the realty app on your phone, with
+  172 spaces in all.
 - ViceGaragePics (this one): a picture of each of your cars in the car delivery app.
 
 ## Before you install

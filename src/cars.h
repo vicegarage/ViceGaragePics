@@ -162,10 +162,11 @@ inline int applyLook(const Entity* e, uint32_t key) {
 // with all of them taken no saved car could be made any more until the game is restarted (2026-12-17).
 constexpr uint32_t kPresetBack = 0x32E87B0, kPresetCount = 0xA4A03C4, kPresets = 0xA4A03C8;
 constexpr CodeSum kPresetCode{kPresetBack, 10, 0x38F7A285376E1FBEull};
+inline int presets() { return static_cast<int>(get<uint32_t>(reinterpret_cast<uint64_t>(g_base) + kPresetCount)); }  // 8, or more: ViceGarage adds some
 inline int presetsTaken() {
     const uint64_t b = reinterpret_cast<uint64_t>(g_base), list = get<uint64_t>(b + kPresets);
     int n = 0;
-    for (uint32_t i = 0; i < get<uint32_t>(b + kPresetCount) && i < 64; i++) n += get<uint8_t>(list + 16ull * i + 8) != 0;
+    for (uint32_t i = 0; i < get<uint32_t>(b + kPresetCount) && i < 1024; i++) n += get<uint8_t>(list + 16ull * i + 8) != 0;
     return n;
 }
 struct Preset {
@@ -181,7 +182,7 @@ inline bool spawn(const Car& car, const Vector3& at, float heading, Vehicle* out
     const Preset held_(type ? car.key : 0);
     const uint32_t preset = held_.id;
     if (!type || !preset) {
-        logf("car %08X: no %s (presets taken: %d of 8)", car.key, type ? "preset" : "task type", presetsTaken());
+        logf("car %08X: no %s (presets taken: %d of %d)", car.key, type ? "preset" : "task type", presetsTaken(), presets());
         return false;
     }
     uint64_t cells[14] = {preset, 0, 0, 0xFFFFFFFF00000000ull};

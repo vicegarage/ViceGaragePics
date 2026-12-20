@@ -703,8 +703,8 @@ void script() {
         // A copy of a saved car needs one of the game's 8 presets (cars.h). When something has taken all of them (seen 2026-12-18: the game's own car flows,
         // never given back), nothing can be made: no studio, no tries, until one is free again; the next event looks again.
         static bool saidFull = false;
-        if (!todo.empty() && cars::presetsTaken() >= 8) {
-            if (!saidFull) saidFull = true, logf("all 8 of the game's presets for making a saved car are taken: no pictures until one is free");
+        if (!todo.empty() && cars::presetsTaken() >= cars::presets()) {
+            if (!saidFull) saidFull = true, logf("all %d of the game's presets for making a saved car are taken: no pictures until one is free", cars::presets());
             continue;
         }
         saidFull = false;
@@ -744,4 +744,4 @@ void stop() {
     if (camera::g_hooked) Sleep(150), app::leave(), app::uninstall(), camera::putBack(), Sleep(100);
 }
 
-const entry::Mod entry::mod{"ViceGaragePics", "0.2.0", start, stop, script};
+const entry::Mod entry::mod{"ViceGaragePics", "0.2.1", start, stop, script};

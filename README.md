@@ -19,7 +19,7 @@ Offline story mode only. This repo contains no game files.
 
 ## Requires VISE
 
-**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 0.9.1 or later.** VISE is a separate, free
+**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 0.9.5 or later.** VISE is a separate, free
 project that loads mods into the game. Download it from the [VISE releases page](https://github.com/letilav0/VISE/releases)
 and install it first, **with its own installer**: the ViceGarage app uses the menu kit and the script runner it installs.
 
@@ -40,7 +40,7 @@ ViceGaragePics is one of a set of plugins that overhaul how the game keeps your 
 
 ## Install
 
-1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases) 0.9.1 or later, with its own installer. It goes in the folder of the program that runs
+1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases) 0.9.5 or later, with its own installer. It goes in the folder of the program that runs
    the game, and makes a `plugins` folder there.
 2. Download the zip from this repo's Releases page and copy `ViceGaragePics.asi` into that `plugins` folder. You can also
    build it yourself (below).

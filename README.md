@@ -8,9 +8,10 @@ otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-v
 - Every picture is of **your** car, with its paint and its parts, on a clear background.
 - A picture is taken when you register a car and when you change one at a mod shop. Pictures are kept as files, so they
   come back instantly the next time you play.
-- The pause menu has a **ViceGarage** page, shared with ViceGarage. **Take all pictures again** is there, for when you want new ones.
+- Your phone has a **ViceGarage** app, shared with ViceGarage. **Take all pictures again** is on its Pictures tab, for when you
+  want new ones.
 
-<p align="center"><img src="images/menu.jpg" width="800" alt="Take all pictures again on the ViceGarage page in the pause menu"></p>
+<p align="center"><img src="images/app.jpg" width="800" alt="Take all pictures again on the Pictures tab of the ViceGarage app"></p>
 
 <p align="center"><img src="images/my-vehicles.jpg" height="420" alt="The car delivery app with a picture of each car">&nbsp;<img src="images/garage.jpg" height="420" alt="The app's garage list with pictures">&nbsp;<img src="images/updated.jpg" height="420" alt="The '72 Tulip's picture after a repaint"><br>The game's car delivery app, with a picture of each of your cars. On the right, the '72 Tulip after a repaint: its picture follows.</p>
 
@@ -18,9 +19,9 @@ Offline story mode only. This repo contains no game files.
 
 ## Requires VISE
 
-**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 0.8.0 or later.** VISE is a separate, free
+**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 0.9.1 or later.** VISE is a separate, free
 project that loads mods into the game. Download it from the [VISE releases page](https://github.com/letilav0/VISE/releases)
-and install it first.
+and install it first, **with its own installer**: the ViceGarage app uses the menu kit and the script runner it installs.
 
 ## Part of the ViceGarage suite
 
@@ -39,7 +40,7 @@ ViceGaragePics is one of a set of plugins that overhaul how the game keeps your 
 
 ## Install
 
-1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases). It goes in the folder of the program that runs
+1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases) 0.9.1 or later, with its own installer. It goes in the folder of the program that runs
    the game, and makes a `plugins` folder there.
 2. Download the zip from this repo's Releases page and copy `ViceGaragePics.asi` into that `plugins` folder. You can also
    build it yourself (below).

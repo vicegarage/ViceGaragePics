@@ -66,3 +66,8 @@ The result is `build\Release\ViceGaragePics.asi`. It needs nothing else at build
 The native names and the way their arguments are laid out (`src/nat.h`, `src/natives_used.h`) come from
 [ViceHook](https://github.com/0x000NULL/vicehook) (MIT) and its NativeDB (CC BY 4.0).
 Not affiliated with Rockstar Games or Take-Two Interactive.
+
+## License
+
+The code in this repo is under the [MIT License](LICENSE). The parts from VISE and ViceHook have their own licences, in `external`.
+The licence doesn't cover the game's own content in the pictures.

@@ -73,14 +73,35 @@ inline std::vector<uint32_t> registered() {
     return keys;
 }
 
+// The registered cars' keys as last found. Walking both inventories costs about 45 ms on the script thread (issue #3), and the game stores a
+// look about every 30 s, which cannot change who owns what. fresh: walk them again (the start, a loaded save, a car linked to its owner, the
+// menu, the phone's lists); otherwise the kept keys, once there are any.
+inline SRWLOCK g_ownedLock = SRWLOCK_INIT;
+inline std::vector<uint32_t> g_owned;
+inline bool g_ownedKnown = false;
+inline std::vector<uint32_t> ownedKeys(bool fresh) {
+    if (!fresh) {
+        AcquireSRWLockShared(&g_ownedLock);
+        const bool known = g_ownedKnown;
+        std::vector<uint32_t> kept = g_owned;
+        ReleaseSRWLockShared(&g_ownedLock);
+        if (known) return kept;
+    }
+    std::vector<uint32_t> found = registered();
+    AcquireSRWLockExclusive(&g_ownedLock);
+    g_owned = found, g_ownedKnown = true;
+    ReleaseSRWLockExclusive(&g_ownedLock);
+    return found;
+}
+
 // Every registered car and how it looks now. A record that can't be read whole is left out.
-inline std::vector<Car> all() {
+inline std::vector<Car> all(bool freshOwners = true) {
     std::vector<Car> r;
     const uint64_t b = reinterpret_cast<uint64_t>(g_base);
     const uint32_t n = get<uint32_t>(b + kCount);
     const uint64_t list = get<uint64_t>(b + kRecords);
     if (!list || n > 1000) return r;
-    const std::vector<uint32_t> owned = registered();
+    const std::vector<uint32_t> owned = ownedKeys(freshOwners);
     std::vector<uint32_t> parts;
     for (uint32_t i = 0; i < n; i++) {
         const uint64_t at = get<uint64_t>(list + 8ull * i);

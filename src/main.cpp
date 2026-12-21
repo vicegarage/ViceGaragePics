@@ -651,7 +651,9 @@ void script() {
         static std::map<uint32_t, cars::LookParts> seenParts;  // each car's look as it was made of the last time, to say what changed
         int known = 0;
         std::set<uint32_t> seenNow;
-        for (const cars::Car& c : cars::all()) {
+        // Only a stored look, or a retry: who owns what can't have changed, so the kept keys do (issue #3: the walk was a 45 ms stutter every 30 s).
+        const bool ownersMayChange = (why & (1 | 2 | 8 | 16)) != 0;
+        for (const cars::Car& c : cars::all(ownersMayChange)) {
             known++, seenNow.insert(c.key);
             const auto p = app::g_pictures.find(c.key);
             const bool asked = std::find(anew.begin(), anew.end(), c.key) != anew.end();
@@ -744,4 +746,4 @@ void stop() {
     if (camera::g_hooked) Sleep(150), app::leave(), app::uninstall(), camera::putBack(), Sleep(100);
 }
 
-const entry::Mod entry::mod{"ViceGaragePics", "0.2.1", start, stop, script};
+const entry::Mod entry::mod{"ViceGaragePics", "0.3.0", start, stop, script};

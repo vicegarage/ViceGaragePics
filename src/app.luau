@@ -3,7 +3,7 @@
 -- the app (the newest BUILD, then the first name), and every mod sends that one its section over the event bus (family_wire.h).
 -- The app is drawn onto the display of the phone in the hand, with VISE's UI kit (scripts\lib, part of VISE's install): a list with a
 -- tab for each mod, a page for a row with a price or more to say, and a page for its question. Pad and keyboard both work.
-local BUILD = 9  -- this script's own: raise it with every change, so the newest copy shows the app
+local BUILD = 10  -- this script's own: raise it with every change, so the newest copy shows the app
 local V = 1      -- the protocol's (family_wire.h)
 local SELF = "vicegarage_app_" .. string.lower(MOD)
 local g = vise.gameui
@@ -420,7 +420,8 @@ local function start(dt: number)
     end
     open, lost, inside, asking, tab, at, first, since = true, 0, nil, false, "", {}, {}, 0
     if splash == nil then
-        local k, why = if type(SPLASH) == "string" then g.picture_load(SPLASH) else nil, "no splash named"
+        local k, why = nil, "no splash named"
+        if type(SPLASH) == "string" then k, why = g.picture_load(SPLASH) end  -- why: VISE's own reason, as when it has no room for more pictures
         splash = if type(k) == "string" then k else ""
         if splash == "" then say("no splash: " .. tostring(why)) end
     end

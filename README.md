@@ -8,8 +8,8 @@ otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-v
 - Every picture is of **your** car, with its paint and its parts, on a clear background.
 - A picture is taken when you register a car and when you change one at a mod shop. Pictures are kept as files, so they
   come back instantly the next time you play.
-- Your phone has a **ViceGarage** app, shared with ViceGarage. **Take all pictures again** is on its Pictures tab, for when you
-  want new ones.
+- Your phone has a **ViceGarage** app, shared by the mods of the suite and drawn on the phone itself. **Take all pictures
+  again** is on its Pictures tab, for when you want new ones.
 
 <p align="center"><img src="images/app.jpg" width="800" alt="Take all pictures again on the Pictures tab of the ViceGarage app"></p>
 
@@ -25,11 +25,12 @@ and install it first, **with its own installer**: the ViceGarage app uses the me
 
 ## Part of the ViceGarage suite
 
-ViceGaragePics is one of a set of plugins that overhaul how the game keeps your cars.
+ViceGaragePics is one of a set of plugins that overhaul how the game keeps your cars and boats.
 
 - [ViceGarage](https://github.com/vicegarage/vicegarage): four parking lots to buy in the realty app on your phone, with
   172 spaces in all.
 - ViceGaragePics (this one): a picture of each of your cars in the car delivery app.
+- [ViceGarageBoats](https://github.com/vicegarage/ViceGarageBoats): four marinas for your boats, boat shops and boat delivery.
 
 ## Before you install
 

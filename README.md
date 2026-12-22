@@ -1,6 +1,6 @@
 # ViceGaragePics
 
-<p align="center"><img src="images/banner.jpg" width="640" alt="Vice Garage Pics: classic sports cars lined up in the car park of Pegassi Tower"></p>
+<p align="center"><img src="images/banner.jpg" width="800" alt="ViceGarage Pics: a picture of every car in the delivery app. The phone with the app in front of cars in Pegassi Tower"></p>
 
 A GTA VI **story mode** mod that shows a picture of each of your registered cars in the game's own car delivery app, which
 otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-vicegarage-suite) of plugins.

@@ -5,15 +5,20 @@
 A GTA VI **story mode** mod that shows a picture of each of your registered cars in the game's own car delivery app, which
 otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-vicegarage-suite) of plugins.
 
-- Every picture is of **your** car, with its paint and its parts, on a clear background.
+- Every picture is of **your** car, with its paint and its parts, on a clear background. It works for every
+  vehicle you can register, whatever its size.
 - A picture is taken when you register a car and when you change one at a mod shop. Pictures are kept as files, so they
   come back instantly the next time you play.
-- Your phone has a **ViceGarage** app, shared by the mods of the suite and drawn on the phone itself. **Take all pictures
-  again** is on its Pictures tab, for when you want new ones.
+- Your phone has a **ViceGarage** app, shared by the mods of the suite and drawn on the phone itself. Its Pictures
+  tab has the size of the pictures, from 50% to 120%, and **Take all pictures again**, for when you want new ones.
+- With [ViceGarageBoats](https://github.com/vicegarage/ViceGarageBoats) 0.1.2 or later, your boats have their pictures in its Boat
+  Hoes app.
 
-<p align="center"><img src="images/app.jpg" width="800" alt="Take all pictures again on the Pictures tab of the ViceGarage app"></p>
+<p align="center"><img src="images/garage.jpg" width="800" alt="Pictures the mod took of cars, pickups, a motorbike and boats"></p>
 
-<p align="center"><img src="images/my-vehicles.jpg" height="420" alt="The car delivery app with a picture of each car">&nbsp;<img src="images/garage.jpg" height="420" alt="The app's garage list with pictures">&nbsp;<img src="images/updated.jpg" height="420" alt="The '72 Tulip's picture after a repaint"><br>The game's car delivery app, with a picture of each of your cars. On the right, the '72 Tulip after a repaint: its picture follows.</p>
+<p align="center"><img src="images/app.jpg" width="800" alt="The Pictures tab of the ViceGarage app: the picture size, and Take all pictures again"></p>
+
+<p align="center"><img src="images/my-vehicles.jpg" width="800" alt="The game's car delivery app with a picture of each car, at three sizes"></p>
 
 Offline story mode only. This repo contains no game files.
 

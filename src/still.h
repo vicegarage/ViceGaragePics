@@ -84,15 +84,33 @@ struct Outline {
     Box car;
     const char* why = nullptr;
 };
-inline Outline outline(const Layer& paint, const Layer& paintEmpty) {
+// facing, facingEmpty: the layers that say which way a surface faces. Between two pictures the view moves by part of a pixel: every edge of the pattern on the panels
+// behind the car differed and left specks round it (2026-12-22). So, with these two layers, a point only counts when it is like none of
+// the empty picture's points around it either, specks that don't touch the car go, and inside the car a point of the wall's colour is the wall only when it faces as
+// the wall does (a cream boat had holes; along the edge the panels' ribs would count, so there the colour alone decides).
+inline bool facesElse(uint32_t a, uint32_t b) {
+    constexpr int kTurned = 200;  // of 4095 from one side to the other
+    return std::abs(static_cast<int>(a >> 8 & 4095) - static_cast<int>(b >> 8 & 4095)) > kTurned || std::abs(static_cast<int>(a >> 20) - static_cast<int>(b >> 20)) > kTurned;
+}
+inline Outline outline(const Layer& paint, const Layer& paintEmpty, const Layer& facing = {}, const Layer& facingEmpty = {}) {
     Outline o;
     const int w = o.w = paint.width, h = o.h = paint.height;
     if (!paint.data || !paintEmpty.data || paintEmpty.width != w || paintEmpty.height != h) return o.why = "the layers don't fit together", o;
+    const bool wall = facing.data && facingEmpty.data;
+    const int near_ = w > 1200 ? 2 : 1;
+    if (wall && (facing.width != w || facing.height != h || facingEmpty.width != w || facingEmpty.height != h)) return o.why = "the layers don't fit together", o;
     const int bw = o.bw = w / kBlock, bh = o.bh = h / kBlock;
     std::vector<uint8_t> most(static_cast<size_t>(bw) * bh);
     o.changed.resize(static_cast<size_t>(w) * h);
     for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) o.changed[static_cast<size_t>(y) * w + x] = differs(paint.at(x, y), paintEmpty.at(x, y));
+        for (int x = 0; x < w; x++) {
+            const uint32_t p = paint.at(x, y);
+            bool d = differs(p, paintEmpty.at(x, y));
+            if (wall)
+                for (int j = (std::max)(y - near_, 0); d && j <= (std::min)(y + near_, h - 1); j++)
+                    for (int i = (std::max)(x - near_, 0); d && i <= (std::min)(x + near_, w - 1); i++) d = differs(p, paintEmpty.at(i, j));
+            o.changed[static_cast<size_t>(y) * w + x] = d;
+        }
     for (int y = 0; y < bh; y++)
         for (int x = 0; x < bw; x++) {
             int n = 0;
@@ -112,7 +130,19 @@ inline Outline outline(const Layer& paint, const Layer& paintEmpty) {
             }
         return out;
     };
-    const std::vector<uint8_t> solid = solidPiece(around(around(most, true), false), bw, bh);
+    std::vector<uint8_t> solid = solidPiece(around(around(most, true), false), bw, bh);
+    if (wall) {  // and what is thinner than three blocks but hangs on it: a mast, an aerial, a crane
+        std::vector<int> stack;
+        for (int i = 0; i < bw * bh; i++)
+            if (solid[i]) stack.push_back(i);
+        while (!stack.empty()) {
+            const int x = stack.back() % bw, y = stack.back() / bw;
+            stack.pop_back();
+            for (int j = (std::max)(y - 1, 0); j <= (std::min)(y + 1, bh - 1); j++)
+                for (int i = (std::max)(x - 1, 0); i <= (std::min)(x + 1, bw - 1); i++)
+                    if (const int k = j * bw + i; most[k] && !solid[k]) solid[k] = 1, stack.push_back(k);
+        }
+    }
     Box b{bw, bh, 0, 0};
     for (int y = 0; y < bh; y++)
         for (int x = 0; x < bw; x++)
@@ -130,6 +160,31 @@ inline Outline outline(const Layer& paint, const Layer& paintEmpty) {
                 for (int i = -1; i <= 1; i++) n += isSolid(x + i, y + j);
             o.kind[static_cast<size_t>(y) * bw + x] = static_cast<uint8_t>(n == 9 ? 2 : n ? 1 : 0);
         }
+    if (wall) {  // along the edge only what hangs together with the inside
+        std::vector<uint8_t> holds(o.changed.size());
+        std::vector<int> stack;
+        const auto kindAt = [&](int x, int y) { return x / kBlock < bw && y / kBlock < bh ? o.kind[static_cast<size_t>(y / kBlock) * bw + x / kBlock] : uint8_t{0}; };
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (const int i = y * w + x; o.changed[i] && kindAt(x, y) == 2) holds[i] = 1, stack.push_back(i);
+        while (!stack.empty()) {
+            const int at = stack.back(), x = at % w, y = at / w;
+            stack.pop_back();
+            for (int j = (std::max)(y - 1, 0); j <= (std::min)(y + 1, h - 1); j++)
+                for (int i = (std::max)(x - 1, 0); i <= (std::min)(x + 1, w - 1); i++)
+                    if (const int k = j * w + i; o.changed[k] && !holds[k] && kindAt(i, j) == 1) holds[k] = 1, stack.push_back(k);
+        }
+        o.changed.swap(holds);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                uint8_t& c = o.changed[static_cast<size_t>(y) * w + x];
+                if (c || kindAt(x, y) != 2) continue;
+                bool turned = true;
+                for (int j = (std::max)(y - 1, 0); turned && j <= (std::min)(y + 1, h - 1); j++)
+                    for (int i = (std::max)(x - 1, 0); turned && i <= (std::min)(x + 1, w - 1); i++) turned = facesElse(facing.at(x, y), facingEmpty.at(i, j));
+                c = turned;
+            }
+    }
     return o;
 }
 
@@ -237,15 +292,17 @@ struct Studio {
     }
 };
 inline float smooth(float a, float b, float x) { const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f); return t * t * (3 - 2 * t); }
+// Darker than a real studio, and flat edges mirror less than they would (2026-12-22, the user: a glare that spoils the colours): a red roof came out pink, white hulls
+// grey, black cars charcoal. What the game gives as the paint's colour has to be what one sees.
 // What a mirror sees in direction d: a long soft box overhead, a strip of light on either side, a pale wall, a grey floor. blur: 0 a perfect mirror, 1 matt.
 inline float room(const float* d, float blur) {
-    if (d[2] < 0) return 0.16f + 0.30f * smooth(-.6f, 0, d[2]);
+    if (d[2] < 0) return 0.06f + 0.10f * smooth(-.6f, 0, d[2]);
     const float flat = std::hypot(d[0], d[1]) + 1e-6f;
     const auto strip = [&](float height, float wide, float cosA, float sinA, float strength) {
         const float h = (d[2] - height) / (wide + .5f * blur), toward = .5f + .5f * (d[0] * cosA + d[1] * sinA) / flat;
         return std::exp(-h * h) * toward * toward * strength;
     };
-    return 0.55f + 0.25f * d[2] + smooth(.55f - .5f * blur, .80f + .2f * blur, d[2]) * 6.0f + strip(.28f, .10f, .70711f, .70711f, 3.0f) + strip(.22f, .08f, -.98769f, -.15643f, 1.6f);
+    return 0.20f + 0.10f * d[2] + smooth(.55f - .5f * blur, .80f + .2f * blur, d[2]) * 1.3f + strip(.28f, .10f, .70711f, .70711f, 1.5f) + strip(.22f, .08f, -.98769f, -.15643f, 0.7f);
 }
 // One pixel's colour for the screen, 0 to 1 before the screen's curve.
 // through: the room is seen here through the car's glass, front and back: dark glass instead.
@@ -275,23 +332,23 @@ inline void shade(const Layers& l, const Studio& s, int x, int y, bool through, 
     const float smoothness = (l.kind.at(x, y) >> 16 & 255) / 255.0f, glass = (std::min)((p >> 24) / 128.0f, 1.0f), coat = l.coat.at(x, y) ? 1.0f : 0.0f;
     const float edge = (1 - ne) * (1 - ne) * (1 - ne) * (1 - ne) * (1 - ne);  // mirrors more when looked at flatly
     const float matt = room(seen, (1 - smoothness) * .9f) * (0.25f + 0.75f * smoothness * smoothness), sharp = room(seen, .02f);
-    const float power = 20 + 900 * smoothness * smoothness * smoothness, glint = std::pow(nh, power) * (power + 2) / 8 * nk * 0.9f, coatGlint = std::pow(nh, 1500.0f) * 60 * nk;
-    const float coatMirrors = (0.045f + 0.955f * edge) * coat, glassMirrors = 0.08f + 0.92f * edge;
+    const float power = 20 + 900 * smoothness * smoothness * smoothness, glint = std::pow(nh, power) * (power + 2) / 8 * nk * 0.9f, coatGlint = std::pow(nh, 1500.0f) * 40 * nk;
+    const float coatMirrors = (0.04f + 0.20f * edge) * coat, glassMirrors = 0.08f + 0.92f * edge;
     for (int k = 0; k < 3; k++) {
-        const float colour = through ? 0.012f : s.table[p >> (8 * k) & 255], straight = (std::min)(s.table[m >> (8 * k) & 255] * 2.2f, 1.0f), mirrors = straight + (1 - straight) * edge;
+        const float colour = through ? 0.012f : s.table[p >> (8 * k) & 255], straight = (std::min)(s.table[m >> (8 * k) & 255] * 2.2f, 1.0f), mirrors = straight + (1 - straight) * edge * 0.25f;
         float body = colour * light * (1 - mirrors * .5f) + (matt + glint) * mirrors;
         body = body * (1 - coatMirrors * .6f) + (sharp + coatGlint) * coatMirrors;
         const float window = colour * light * 0.30f * (1 - glassMirrors) + sharp * glassMirrors;
-        float c = (body * (1 - glass) + window * glass) * 0.62f;
+        float c = (body * (1 - glass) + window * glass) * 0.84f;
         c = (std::min)(c / (1 + c * 0.28f), 1.0f);            // bright places bend over
         out[k] = c * c * (3 - 2 * c) * 0.45f + c * 0.55f;  // and a little more contrast
     }
 }
-inline Result cut(const Layers& l, const Layer& paintEmpty, int width, int height) {
+inline Result cut(const Layers& l, const Layer& paintEmpty, const Layer& facingEmpty, int width, int height) {
     Result r;
     for (const Layer* o : {&l.surface, &l.mirror, &l.kind, &l.coat})
         if (!o->data || o->width != l.paint.width || o->height != l.paint.height) return r.why = "the layers don't fit together", r;
-    const Outline o = outline(l.paint, paintEmpty);
+    const Outline o = facingEmpty.data ? outline(l.paint, paintEmpty, l.surface, facingEmpty) : outline(l.paint, paintEmpty);
     r.car = o.car;
     if (o.why) return r.why = o.why, r;
     const Studio s(l);

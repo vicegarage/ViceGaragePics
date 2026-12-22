@@ -14,7 +14,15 @@ struct Picture { uint32_t name = 0; uint64_t look = 0, texture = 0; std::vector<
 inline std::map<uint32_t, Picture> g_pictures;  // by car key; written by the script with the lock held
 inline SRWLOCK g_lock = SRWLOCK_INIT;
 
-inline uint32_t nameOf(uint32_t key) { uint64_t h = cars::mix(0xCBF29CE484222325ull, &key, 4); return static_cast<uint32_t>(h ^ h >> 32) | 1; }
+// The game's hash (joaat) of "vicegarage_" and the key in eight small hex digits: a script that knows the key can name the picture (share.h).
+inline uint32_t nameOf(uint32_t key) {
+    char name[24];
+    snprintf(name, sizeof(name), "vicegarage_%08x", key);
+    uint32_t h = 0;
+    for (const char* p = name; *p; p++) h += static_cast<uint8_t>(*p), h += h << 10, h ^= h >> 6;
+    h += h << 3, h ^= h >> 11;
+    return h + (h << 15);
+}
 inline bool isOurs(uint32_t name) {
     bool r = false;
     AcquireSRWLockShared(&g_lock);
@@ -252,29 +260,45 @@ inline void hkRowAdded(uint64_t field, int index) { dress(field), g_rowAdded(fie
 // An element of the interface: +0x40 its largest width, +0x48 width, +0x4C height, +0x60 and +0x64 how it sits (1 middle, 2 end), +0x70 its parent, +0x168 how many
 // children, +0x170 the children. An image: +0x188 its icon set, +0x190 the icon.
 inline uint64_t child(uint64_t e, uint32_t i) { return i < get<uint32_t>(e + 0x168) ? get<uint64_t>(get<uint64_t>(e + 0x170) + 8ull * i) : 0; }
-inline void set(uint64_t e, uint32_t at, float from, float to) {  // only what still is one of the two values we know
-    const float now = get<float>(e + at);
-    if (e && now != to && now == from) copy(reinterpret_cast<void*>(e + at), &to, 4);
+constexpr float kPlain = 128, kPlainRow = 176, kPlainText = 592;
+// How large the player wants the pictures, in percent (the ViceGarage app). Above 120 names as short as "Caracara 4x4" no longer fit (seen 2026-12-22).
+constexpr int kLeast = 50, kMost = 120, kStep = 10, kSizes = (kMost - kLeast) / kStep + 1;
+inline std::atomic<int> g_percent{100};
+struct Sizes { float width, height, row, text; };
+constexpr Sizes sizesAt(int percent) {
+    const float w = static_cast<float>(kWidth * percent / 100), h = static_cast<float>(kHeight * percent / 100);
+    return {w, h, h + 48 > kPlainRow ? h + 48 : kPlainRow, kPlainText + kPlain - w};
 }
-constexpr float kPlain = 128, kPlainRow = 176, kPlainText = 592, kRow = kHeight + 48, kText = kPlainText + kPlain - kWidth;
+static_assert(sizesAt(100).width == kWidth && sizesAt(100).height == kHeight);
+// Only what still is a value we know: the game's own or one of ours. The game keeps rows, so they can have the size of before the last change.
+inline bool known(float now, float plain, float Sizes::*which) {
+    if (now == plain) return true;
+    for (int i = 0; i < kSizes; i++)
+        if (now == sizesAt(kLeast + i * kStep).*which) return true;
+    return false;
+}
 
 using ImageChanged = void (*)(uint64_t, const uint32_t*);
 inline ImageChanged g_imageChanged = nullptr;
 inline void size(uint64_t image) {
     if (get<uint64_t>(image + 0x188) != kBlips) return;
-    const bool ours = isOurs(get<uint32_t>(image + 0x190)), was = get<float>(image + 0x48) == kWidth && get<float>(image + 0x4C) == kHeight;
+    const bool ours = isOurs(get<uint32_t>(image + 0x190)), was = get<float>(image + 0x48) != kPlain && known(get<float>(image + 0x48), kPlain, &Sizes::width) && known(get<float>(image + 0x4C), kPlain, &Sizes::height);
     if (!ours && !was) return;
     g_seen.images++;
-    const auto turn = [&](uint64_t e, uint32_t at, float plain, float big) { ours ? set(e, at, plain, big) : set(e, at, big, plain); };
-    turn(image, 0x48, kPlain, kWidth), turn(image, 0x4C, kPlain, kHeight);
+    const Sizes big = sizesAt(g_percent);
+    const auto turn = [&](uint64_t e, uint32_t at, float plain, float Sizes::*which) {
+        const float now = e ? get<float>(e + at) : 0, to = ours ? big.*which : plain;
+        if (e && now != to && known(now, plain, which)) copy(reinterpret_cast<void*>(e + at), &to, 4);
+    };
+    turn(image, 0x48, kPlain, &Sizes::width), turn(image, 0x4C, kPlain, &Sizes::height);
     const uint64_t icons = get<uint64_t>(image + 0x70), line = icons ? get<uint64_t>(icons + 0x70) : 0, inner = line ? get<uint64_t>(line + 0x70) : 0, card = inner ? get<uint64_t>(inner + 0x70) : 0;
     if (!card) { g_seen.alone++; return; }
     if (const uint64_t badge = child(icons, 1); badge && badge != image) {  // the small sign over the icon goes into the corner
         const uint32_t sits[2] = {ours ? 2u : 1u, ours ? 2u : 1u};
         if (get<uint32_t>(badge + 0x60) <= 2 && get<uint32_t>(badge + 0x64) <= 2) copy(reinterpret_cast<void*>(badge + 0x60), sits, 8);
     }
-    turn(child(line, 1), 0x40, kPlainText, kText), turn(card, 0x4C, kPlainRow, kRow);
-    if (get<float>(card + 0x4C) == (ours ? kRow : kPlainRow)) g_seen.grown++;
+    turn(child(line, 1), 0x40, kPlainText, &Sizes::text), turn(card, 0x4C, kPlainRow, &Sizes::row);
+    if (get<float>(card + 0x4C) == (ours ? big.row : kPlainRow)) g_seen.grown++;
 }
 inline void hkImageChanged(uint64_t image, const uint32_t* what) { size(image), g_imageChanged(image, what); }
 

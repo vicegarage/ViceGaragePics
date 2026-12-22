@@ -6,6 +6,7 @@
 #include <thread>
 #include "app.h"
 #include "family.h"
+#include "share.h"
 #include "volume.h"
 
 namespace {
@@ -63,21 +64,47 @@ Vector3 turned(const Vector3& v, float pitch, float yaw) {
     return Vector3{v.x * std::cos(yaw) - y * std::sin(yaw), v.x * std::sin(yaw) + y * std::cos(yaw), z, 0};
 }
 
+// ---- Vehicles that don't fit into the room (trucks, buses, boats) ----
+// They get no room but one wall behind them, square to the camera, as large as the picture needs, and the camera stands further back on the same line: `scale` times
+// as far. Our own light only goes by the direction one looks from (still.h), so it stays the same. How far comes from the size of the vehicle's own model.
+int g_layerWide = 1920, g_layerHigh = 1080;  // of the copies: the picture's shape, and how much of it the 16 points left free at its edge are
+constexpr float kOut = 4.7376f, kUp = 1.4f, kLook = .7f;  // the camera at scale 1: from what it looks at, which is .7 m above the floor (still.h has the same)
+constexpr float kMostScale = 9;
+// Is a box of that size, its middle at `middle` above the floor, whole in the picture?
+bool fits(const Vector3& size, float middle, float scale, float angle) {
+    const float far_ = std::sqrt(2 * kOut * kOut + kUp * kUp), flat = kOut * std::sqrt(2.f) / far_, down = kUp / far_, h = std::sqrt(.5f);
+    const float up = std::tan(angle * kPi / 360), side = up * g_layerWide / g_layerHigh, high = 1 - 40.f / g_layerHigh, wide = 1 - 40.f / g_layerWide;
+    for (int i = 0; i < 8; i++) {
+        const float x = (i & 1 ? .5f : -.5f) * size.x - kOut * scale, y = (i & 2 ? .5f : -.5f) * size.y - kOut * scale, z = middle + (i & 4 ? .5f : -.5f) * size.z - (kLook + kUp) * scale;
+        const float ahead = -(x + y) * h * flat - z * down, right = (y - x) * h, over = -(x + y) * h * down + z * flat;
+        if (ahead < .5f || std::fabs(right) > ahead * side * wide || std::fabs(over) > ahead * up * high) return false;
+    }
+    return true;
+}
+
 struct Studio {
-    alignas(16) Object parts[48][2] = {};
+    static constexpr int kMost = 160;
+    alignas(16) Object parts[kMost][2] = {};
     alignas(16) Vehicle car[2] = {};
-    Vector3 spot[48] = {};  // where each part stands in the room, and how it is turned
-    float pitch[48] = {}, turn[48] = {};
+    Vector3 spot[kMost] = {};  // where each part stands in the room, and how it is turned
+    float pitch[kMost] = {}, turn[kMost] = {};
     int n = 0;
     bool up = false;
     Vector3 mid{};
+    float scale = 1;     // 1: the room; more: the wall, and the camera that many times as far away
+    Vector3 carAt{};     // with the wall: where the car is, from the middle
+    Vector3 carSize{};
+    float wallAt = 0;    // how far behind the middle the wall is
     static constexpr float yaw = 0;  // never turned: our own light is worked out for a room that stands like this
-    std::map<int, std::vector<uint8_t>> empty;  // the paint layer without a car, by the camera's angle
+    std::map<int, std::vector<uint8_t>> empty;  // the paint layer without a car, by the camera's angle (and place: view())
+    int view(int angle) const { return angle + static_cast<int>(scale * 100 - 99.5f) * 1000; }
     std::map<int, still::Layer> emptyLayer;
+    std::map<int, std::vector<uint8_t>> facing;  // and which way its surfaces face (still::outline)
+    std::map<int, still::Layer> emptyFacing;
 
     Vector3 from(float x, float y, float z) const { return Vector3{mid.x + x * std::cos(yaw) - y * std::sin(yaw), mid.y + x * std::sin(yaw) + y * std::cos(yaw), mid.z + z, 0}; }
     Object add(uint64_t key, const Vector3& at) {
-        const bool got = n < 48 && cars::spawnObject(key, at, &parts[n][0]);
+        const bool got = n < kMost && cars::spawnObject(key, at, &parts[n][0]);
         g_skipTime = true;
         if (!got || !parts[n][0].valid()) return {};
         const Object o = parts[n++][0];
@@ -133,7 +160,8 @@ struct Studio {
         }
         if (car[0].valid()) {
             const Vector3 c = ENTITY::GET_ENTITY_COORDS(car[0], FALSE);
-            moved = (std::max)(moved, (std::max)(std::hypot(c.x - mid.x, c.y - mid.y), std::fabs(c.z - mid.z - 1.5f) - 1.5f));  // the car: over the middle, 0 to 3 m up
+            if (scale > 1) moved = (std::max)(moved, std::hypot(c.x - mid.x - carAt.x, c.y - mid.y - carAt.y, c.z - mid.z - carAt.z));
+            else moved = (std::max)(moved, (std::max)(std::hypot(c.x - mid.x, c.y - mid.y), std::fabs(c.z - mid.z - 1.5f) - 1.5f));  // the car: over the middle, 0 to 3 m up
         }
         const float below = me.z - mid.z;
         if (moved <= 1.f && below >= kBelowLeast) return true;
@@ -142,8 +170,8 @@ struct Studio {
     }
     void aim() const {
         const float a = yaw + kPi / 4;  // from the corner at +x +y
-        const Vector3 look = from(0, 0, .7f);
-        camera::aim(Vector3{look.x + 6.7f * std::cos(a), look.y + 6.7f * std::sin(a), look.z + 1.4f, 0}, Vector3{look.x, look.y, look.z, 0});
+        const Vector3 look = from(0, 0, kLook * scale);
+        camera::aim(Vector3{look.x + 6.7f * scale * std::cos(a), look.y + 6.7f * scale * std::sin(a), look.z + kUp * scale, 0}, Vector3{look.x, look.y, look.z, 0});
     }
     // Everything to under the player again, the car too.
     // As near as the detail rule asks, but under everything: the game tells how far an object is above the ground, and for one below the ground how far the
@@ -178,13 +206,23 @@ struct Studio {
         if (car[0].valid()) VEHICLE::DELETE_VEHICLE(reinterpret_cast<Any>(&car[0]));
         car[0] = {};
     }
-    void down() {
-        removeCar();
+    void forgetWalls() {  // and the narrow views: a copy can be over 30 MB
+        for (auto i = empty.begin(); i != empty.end();)
+            if (i->first >= 1000 || i->first < 36) emptyLayer.erase(i->first), emptyFacing.erase(i->first), facing.erase(i->first), i = empty.erase(i);
+            else ++i;
+    }
+    void removeParts() {
         for (int i = 0; i < n; i++) ENTITY::DELETE_ENTITY(reinterpret_cast<Any>(&parts[i][0]));
-        n = 0, up = false;  // the empty studio's picture is kept: the studio looks the same wherever it stands, by its own light (2026-12-18)
+        n = 0;
+    }
+    void down() {
+        removeCar(), removeParts(), forgetWalls();
+        up = false, scale = 1;  // the empty studio's picture is kept: the studio looks the same wherever it stands, by its own light (2026-12-18)
     }
     bool build() {
-        mid = under(), up = true;
+        if (!car[0].valid()) mid = under();
+        up = true;
+        if (scale > 1) return buildWall();
         const Object first = add(kPanel, mid);
         if (!first.valid()) return logf("the game gave no panel"), false;
         const Box3 b = sizeOf(kPanel);
@@ -214,8 +252,60 @@ struct Studio {
         aim();
         return true;
     }
-    // Stands the car on the floor in the middle, wheels straight, dark and silent.
-    void stand(const cars::Car&) {
+    // The wall: as far behind the middle as the car reaches, a little larger than the picture there. The panels overlap, no two in one plane.
+    float reach() const { return std::hypot(carSize.x, carSize.y) / 2 + carSize.z * .15f + 1; }
+    bool buildWall() {
+        const float flat = kOut * std::sqrt(2.f), far_ = std::hypot(flat, kUp), behind = wallAt = reach();
+        const float high = 2 * std::tan(18 * kPi / 180) * (far_ * scale + behind) * 1.06f, wide = high * g_layerWide / g_layerHigh;
+        const Vector3 ahead{-kOut / far_, -kOut / far_, -kUp / far_, 0}, right{-std::sqrt(.5f), std::sqrt(.5f), 0, 0};
+        const Vector3 over{-kUp / far_ * std::sqrt(.5f), -kUp / far_ * std::sqrt(.5f), flat / far_, 0};
+        Box3 b{};
+        int across = 1, rows = 1;
+        for (int i = 0; i < across * rows; i++) {
+            if (!add(kPanel, mid).valid()) return down(), logf("the game gave no panel"), false;
+            if (!i) {
+                b = sizeOf(kPanel);
+                across = static_cast<int>(std::ceil(wide / (b.hi.x - b.lo.x - .4f))), rows = static_cast<int>(std::ceil(high / (b.hi.z - b.lo.z - .4f)));
+                if (across * rows > kMost) return down(), logf("the wall would need %d panels", across * rows), false;
+            }
+            const float r = (i % across - (across - 1) / 2.f) * (b.hi.x - b.lo.x - .4f), o = (i / across - (rows - 1) / 2.f) * (b.hi.z - b.lo.z - .4f), d = behind + .15f * (i % across % 2 + i / across % 2 * 2);
+            put(b, Vector3{right.x * r + over.x * o + ahead.x * d, right.y * r + over.y * o + ahead.y * d, right.z * r + over.z * o + ahead.z * d + kLook * scale, 0}, -std::asin(kUp / far_), kPi * .75f);
+        }
+        logf("a wall of %d x %d panels, %.1f m behind the middle; the camera %.2f times as far away", across, rows, behind, scale);
+        if (!follow()) return down(), logf("studio taken down again"), false;
+        return true;
+    }
+    // The scale the car in the studio needs: 1 when it fits into the room as it always was.
+    float needs() {
+        const Box3 m = sizeOf(nat::invoke<uint64_t>(0x6DEF2C9A2589560Cull, car[0]));
+        carSize = Vector3{m.hi.x - m.lo.x, m.hi.y - m.lo.y, m.hi.z - m.lo.z, 0};
+        if (!(carSize.x > .1f && carSize.y > .1f && carSize.z > .1f && carSize.x < 100 && carSize.y < 100 && carSize.z < 100)) return carSize = {}, 1.f;
+        if (fits(carSize, carSize.z / 2 + .07f, 1, 50) && carSize.y < 9.5f && carSize.x < 9.5f) return 1;
+        return wallScale();
+    }
+    float wallScale() const {
+        float s = 1.25f;
+        while (s < kMostScale && !fits(carSize, kLook * s, s, 36)) s += .25f;
+        return s;
+    }
+    // The camera's angle to begin with: narrower for small ones, a bicycle was a sixth of the picture.
+    int lens() const {
+        if (scale > 1 || !(carSize.z > 0)) return 36;
+        for (const int angle : {14, 20, 28})
+            if (fits(carSize, carSize.z / 2 + .07f, 1, static_cast<float>(angle))) return angle;
+        return 36;
+    }
+    // Something reaches out of the picture at the top that the model's own size leaves out (a yacht's mast, 2026-12-22): room for one and a half times the length.
+    float taller() { return carSize.z += carSize.y * 1.5f, wallScale(); }
+    // Another scale, around the car that stands there.
+    bool rebuild(float to) {
+        removeParts();
+        scale = to, forgetWalls();
+        if (car[0].valid()) stand();
+        return build();
+    }
+    // Stands the car on the floor in the middle, wheels straight, dark and silent. Before the wall: its middle in the middle of the picture.
+    void stand() {
         const Vehicle v = car[0];
         ENTITY::SET_ENTITY_AS_MISSION_ENTITY(v, TRUE, TRUE);
         VEHICLE::SET_VEHICLE_ENGINE_ON(v, FALSE, TRUE, FALSE), VEHICLE::SET_VEHICLE_LIGHTS(v, 1), VEHICLE::SET_VEHICLE_HANDBRAKE(v, TRUE);
@@ -229,6 +319,13 @@ struct Studio {
         // wheels that is too low, the floor hid the lower part of its tyres and they were keyed out with it (the grey Caracara, 2026-12-18). So the car's own
         // model says how far its lowest point is below its middle, and that point goes onto the floor's top (half a panel's thickness above the floor's middle).
         const uint64_t model = nat::invoke<uint64_t>(0x6DEF2C9A2589560Cull, v);  // its 64-bit model key
+        if (scale > 1) {
+            const Box3 m = sizeOf(model);
+            carAt = Vector3{-(m.lo.x + m.hi.x) / 2, -(m.lo.y + m.hi.y) / 2, kLook * scale - m.lo.z - carSize.z / 2, 0};
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(v, from(carAt.x, carAt.y, carAt.z), FALSE, FALSE, FALSE, -1.0f);
+            ENTITY::SET_ENTITY_HEADING(v, yaw), VEHICLE::SET_VEHICLE_STEER_BIAS(v, 0.f);
+            return logf("car of %.1f x %.1f x %.1f m before the wall", carSize.y, carSize.x, carSize.z);
+        }
         const Box3 m = sizeOf(model), p = sizeOf(kPanel);
         const float floorTop = (p.hi.y - p.lo.y) / 2, lowest = m.lo.z;
         const bool sane = lowest < -0.2f && lowest > -3.f && floorTop >= 0 && floorTop < 0.5f;
@@ -292,7 +389,7 @@ void waitMs(int ms) { for (const uint64_t from = GetTickCount64(); GetTickCount6
 // The empty studio's paint layer: what differs from it later is the car. First the picture has to be alive: with another angle of the camera it must change.
 // An old picture taken for the empty studio would put the outline of whatever was in it into every still.
 bool shootEmpty(int angle) {
-    if (g_studio.emptyLayer.count(angle)) return true;
+    if (g_studio.emptyLayer.count(g_studio.view(angle))) return true;
     uint32_t sums[2] = {};
     const char* why = nullptr;
     for (int k = 0; k < 2 && !why; k++) {  // with another angle, then with this one
@@ -301,27 +398,30 @@ bool shootEmpty(int angle) {
         if (!freshFrames(12)) { why = "the studio would not stay behind the camera"; break; }
         if (!camera::copyLayers()) { why = "no copy of the layers"; break; }
         const still::Layer l = camera::layerOf(1);
+        if (l.data) g_layerWide = l.width, g_layerHigh = l.height;
         if (!l.data) why = "the copy holds no picture";
         else if (!wellPlaced()) why = "the studio had to move";
         else if (k < 2 && (sums[k] = sumOf(l), k) && sums[0] == sums[1]) why = "the mirror's picture stands still";
-        else if (k == 1) apart([&] { g_studio.emptyLayer[angle] = keep(l, g_studio.empty[angle]); });
+        else if (k == 1) apart([&] { g_studio.emptyLayer[g_studio.view(angle)] = keep(l, g_studio.empty[g_studio.view(angle)]);
+            if (const still::Layer f = camera::layerOf(2); f.data) g_studio.emptyFacing[g_studio.view(angle)] = keep(f, g_studio.facing[g_studio.view(angle)]); });
         camera::releaseLayers();
     }
     camera::g_angle = static_cast<float>(angle);
     if (why) logf("the empty studio: %s", why);
-    return g_studio.emptyLayer.count(angle) != 0;
+    return g_studio.emptyLayer.count(g_studio.view(angle)) != 0;
 }
 
 uint32_t g_lastSum = 0;
 // The still of the car in the studio. When it doesn't come out, the empty studio is photographed anew where it stands now; too large for the view: with a wider one.
 bool shoot(const cars::Car& c, std::vector<uint32_t>& pixels) {
     const auto emptyAgain = [&](int angle) {
-        camera::g_angle = static_cast<float>(angle), g_studio.emptyLayer.erase(angle);
+        camera::g_angle = static_cast<float>(angle), g_studio.emptyLayer.erase(g_studio.view(angle));
         ENTITY::SET_ENTITY_VISIBLE(g_studio.car[0], FALSE), waitMs(700);
         const bool ok = shootEmpty(angle);
         ENTITY::SET_ENTITY_VISIBLE(g_studio.car[0], TRUE), waitMs(700);
         return ok;
     };
+    bool roomAbove = false;  // made for something that reached out at the top
     for (int attempt = 0; attempt < 4; attempt++) {
         comeAlong();
         const int angle = static_cast<int>(camera::g_angle);
@@ -330,23 +430,39 @@ bool shoot(const cars::Car& c, std::vector<uint32_t>& pixels) {
         const bool stayed = fresh && wellPlaced();
         still::Layers l{camera::layerOf(1), camera::layerOf(2), camera::layerOf(3), camera::layerOf(4), camera::layerOf(6), static_cast<float>(angle)};
         still::Result r;
-        apart([&] { r = still::cut(l, g_studio.emptyLayer[angle], kWidth, kHeight); });  // read where the card's copies are: they stay until released
+        apart([&] { r = still::cut(l, g_studio.emptyLayer[g_studio.view(angle)], g_studio.emptyFacing[g_studio.view(angle)], kWidth, kHeight); });  // read where the card's copies are: they stay until released
         const still::Layer& paint = l.paint;
-        if (!r.why && (r.car.x0 > paint.width * .45f || r.car.x1 < paint.width * .55f || r.car.y0 > paint.height * .5f || r.car.y1 < paint.height * .5f || r.car.x0 < 16 || r.car.y0 < 16)) r.why = "not where the car stands";
-        if (!r.why && (r.car.x1 - r.car.x0 < paint.width / 6 || r.car.y1 - r.car.y0 < paint.height / 8)) r.why = "too small for a car";
+        if (!r.why && (r.car.x0 > paint.width * .45f || r.car.x1 < paint.width * .55f || (g_studio.scale <= 1 && angle >= 36 && (r.car.y0 > paint.height * .5f || r.car.y1 < paint.height * .5f)) || r.car.x0 < 16 || r.car.y0 < 16)) r.why = "not where the car stands";
+        if (!r.why && !roomAbove && (r.car.x1 - r.car.x0 < paint.width / 6 || r.car.y1 - r.car.y0 < paint.height / 8)) r.why = "too small for a car";
         if (!stayed) r.why = "the studio had to move";
         const uint32_t sum = l.paint.data ? sumOf(l.paint) : 0;
         if (!r.why && sum == g_lastSum) r.why = "the same picture as the car before";  // an old one
         if (!r.why) g_lastSum = sum;
         camera::releaseLayers();
+        if (!r.why && roomAbove && attempt < 3) {  // now its real height shows: from no further than that needs
+            roomAbove = false;
+            const float tall = static_cast<float>(r.car.y1 - r.car.y0) / paint.height * 2 * std::tan(18 * kPi / 180) * 6.845f * g_studio.scale * 1.05f, was = g_studio.carSize.z;
+            g_studio.carSize.z = (std::min)(was, tall);
+            const float to = g_studio.wallScale();
+            if (to < g_studio.scale * .85f && g_studio.rebuild(to) && emptyAgain(36)) continue;
+            if (!g_studio.up) return false;
+        }
         if (!r.why) {
             logf("car %08X: picture from %d..%d x %d..%d, studio %.0f m to the side of the player", c.key, r.car.x0, r.car.x1, r.car.y0, r.car.y1, away());
             pixels = std::move(r.pixels);
             return true;
         }
         logf("car %08X: %s (%d..%d x %d..%d), studio %.0f m away, our mirror drawn %d", c.key, r.why, r.car.x0, r.car.x1, r.car.y0, r.car.y1, away(), camera::drawing());
-        const bool wider = strstr(r.why, "edge") || (r.car.x1 > r.car.x0 && (r.car.x0 < 16 || r.car.y0 < 16) && r.car.x1 - r.car.x0 > paint.width / 3);
-        if (attempt < 3 && !emptyAgain(wider ? 50 : angle)) return false;
+        const bool wider = strstr(r.why, "edge") || (g_studio.scale > 1 && r.car.x1 > r.car.x0 && (r.car.x0 < 16 || r.car.y0 < 16)) || (r.car.x1 > r.car.x0 && (r.car.x0 < 16 || r.car.y0 < 16) && r.car.x1 - r.car.x0 > paint.width / 3);
+        // Not even with the wider angle, or already before the wall: from further away.
+        const bool further = wider && (g_studio.scale > 1 || angle == 50);
+        if (attempt < 3 && further) {
+            const bool top = attempt == 0 && g_studio.scale > 1 && r.car.y0 < 16 && r.car.x0 >= 16 && r.car.x1 <= paint.width - 16 && r.car.y1 <= paint.height - 16;
+            const float to = top ? g_studio.taller() : g_studio.scale * 1.25f;
+            roomAbove = top;
+            if (to > kMostScale || !g_studio.rebuild(to)) return false;
+        }
+        if (attempt < 3 && !emptyAgain(further ? 36 : wider ? 50 : angle)) return false;
     }
     return false;
 }
@@ -445,7 +561,7 @@ void make(const std::vector<cars::Car>& missing) {
         const bool stood = g_studio.up;
         if (stood) comeAlong();
         if (stood || g_studio.build()) {
-            waitMs(stood || g_studio.emptyLayer.count(36) ? 300 : 2500);  // the walls come in; with a picture of the empty studio already kept, the car's own wait covers that
+            waitMs(stood || g_studio.emptyLayer.count(g_studio.view(36)) ? 300 : 2500);  // the walls come in; with a picture of the empty studio already kept, the car's own wait covers that
             if (!shootEmpty(36)) for (const cars::Car& c : missing) wait(c.key);
             else
                 for (const cars::Car& c : missing) {
@@ -457,7 +573,23 @@ void make(const std::vector<cars::Car>& missing) {
                     bool ok = cars::spawn(c, g_studio.from(0, 0, .8f), g_studio.yaw, &g_studio.car[0]);
                     if (ok) {
                         g_forced = objectOf(g_studio.car[0]);  // its own model, however far the player is
-                        g_studio.stand(c);
+                        const float needs = g_studio.needs();  // first: it measures the car, and where it stands before the wall depends on that
+                        g_studio.stand();
+                        if (needs != g_studio.scale || (needs > 1 && g_studio.reach() > g_studio.wallAt + .1f)) {
+                            ENTITY::SET_ENTITY_VISIBLE(g_studio.car[0], FALSE);
+                            ok = g_studio.rebuild(needs);
+                            if (ok) waitMs(700), ok = shootEmpty(36);
+                            if (g_studio.car[0].valid()) ENTITY::SET_ENTITY_VISIBLE(g_studio.car[0], TRUE), waitMs(300);
+                        }
+                        if (const int angle = g_studio.lens(); ok && angle != 36) {
+                            ENTITY::SET_ENTITY_VISIBLE(g_studio.car[0], FALSE);
+                            if (!g_studio.emptyLayer.count(g_studio.view(angle))) waitMs(300);
+                            ok = shootEmpty(angle), camera::g_angle = static_cast<float>(angle);
+                            if (g_studio.car[0].valid()) ENTITY::SET_ENTITY_VISIBLE(g_studio.car[0], TRUE), waitMs(300);
+                            else ok = false;
+                        }
+                    }
+                    if (ok) {
                         // Until it is drawn at its own model (level 1 or 0: it steps towards the forced 0 a level at a time, and the model has to come in), 3 s at
                         // most. Waiting for 0 itself cost the full 3 s for every car (2026-12-18 10:23): they stay at 1, which is already the car's own model.
                         const uint64_t asked = GetTickCount64();
@@ -470,7 +602,8 @@ void make(const std::vector<cars::Car>& missing) {
                             if (drawn > 2) logf("car %08X is drawn at detail level %d: the simple model, no picture now", c.key, drawn);
                             ok = drawn >= 0 && drawn <= 2;
                         }
-                        ok = ok && shoot(c, pixels) && show(c, pixels);
+                        ok = ok && shoot(c, pixels);
+                        ok = ok && show(c, pixels);
                         if (ok) save(c, pixels), g_again.erase(c.key), made++, g_left -= g_left > 0;
                     }
                     if (!ok) wait(c.key);
@@ -528,27 +661,54 @@ int detailLevel(Vehicle v) {
 // ---- The section in the menu of the ViceGarage family (family.h) ----
 namespace menu {
 std::atomic<int> g_cars{-1};  // the player's cars, -1 as long as they aren't known
-std::atomic<bool> g_asked{false};
+std::atomic<bool> g_asked{false}, g_sized{false};  // g_sized: another size was chosen, to be written down
+std::string g_ini;
+void load() {
+    FILE* f = nullptr;
+    if (fopen_s(&f, g_ini.c_str(), "r") || !f) return;
+    char line[128];
+    for (int n; fgets(line, sizeof(line), f);)
+        if (sscanf_s(line, " picture size = %d", &n) == 1 && n >= app::kLeast && n <= app::kMost) app::g_percent = n / app::kStep * app::kStep;
+    fclose(f);
+}
+void keep() {  // from the mod's script
+    if (!g_sized.exchange(false)) return;
+    FILE* f = nullptr;
+    if (fopen_s(&f, g_ini.c_str(), "w") || !f) return logf("the picture size could not be written down");
+    fprintf(f, "; ViceGaragePics. How large the pictures are in the car delivery app, %d to %d.\npicture size = %d%%\n", app::kLeast, app::kMost, app::g_percent.load());
+    fclose(f);
+}
+enum { kSize, kAgain, kRows };
 int32_t rows(family::Row* out, int32_t room) {
-    if (room < 1) return 0;
-    family::Row& r = out[0] = {sizeof(family::Row)};
+    if (room < kRows) return 0;
+    family::Row& z = out[kSize] = {sizeof(family::Row), family::kCanChange};
+    snprintf(z.label, sizeof(z.label), "Picture size");
+    snprintf(z.value, sizeof(z.value), "%d%%", app::g_percent.load());
+    for (int i = 0, n = 0; i < app::kSizes; i++) n += snprintf(z.options + n, sizeof(z.options) - n, i ? "|%d%%" : "%d%%", app::kLeast + i * app::kStep);
+    snprintf(z.note, sizeof(z.note), "In the car delivery app. You see it the next time you open that app.");
+    family::Row& r = out[kAgain] = {sizeof(family::Row)};
     const int cars = g_cars, left = g_left;
     snprintf(r.label, sizeof(r.label), "Take all pictures again");
     if (g_asked || left > 0) {
         if (g_asked) snprintf(r.state, sizeof(r.state), "Starts when you are back");
         else snprintf(r.state, sizeof(r.state), "%d still to do", left);
         snprintf(r.note, sizeof(r.note), "The pictures are taken while you play, outdoors. Each old one stays until its new one is done.");
-        return 1;
+        return kRows;
     }
     if (cars >= 0) snprintf(r.state, sizeof(r.state), cars == 1 ? "%d car" : "%d cars", cars);
     snprintf(r.note, sizeof(r.note), "For when a car in the delivery app doesn't look as it does now. The pictures are taken while you play, outdoors.");
-    if (cars <= 0) return 1;
+    if (cars <= 0) return kRows;
     r.does = family::kCanSelect;
     snprintf(r.select, sizeof(r.select), "take them");
     snprintf(r.ask, sizeof(r.ask), "Take new pictures of all your cars?");
-    return 1;
+    return kRows;
 }
-void press(int32_t, int32_t) { g_asked = true; }
+void press(int32_t row, int32_t key) {
+    if (row == kAgain && key == family::kSelect) g_asked = true;
+    if (row != kSize || (key != family::kLeft && key != family::kRight)) return;
+    const int to = app::g_percent + (key == family::kRight ? app::kStep : -app::kStep);
+    app::g_percent = to > app::kMost ? app::kLeast : to < app::kLeast ? app::kMost : to, g_sized = true;
+}
 family::Section g_section{sizeof(family::Section), 10, "ViceGaragePics", "", rows, press};
 }  // namespace menu
 
@@ -592,7 +752,7 @@ void script() {
     uint64_t again = 0;  // when a picture that came to nothing is due
     std::vector<uint32_t> anew;  // the cars to be photographed though their picture is right
     for (;; frame()) {
-        family::keep();
+        family::keep(), menu::keep();
         if (menu::g_asked.exchange(false)) {
             for (const cars::Car& c : cars::all())
                 if (std::find(anew.begin(), anew.end(), c.key) == anew.end()) anew.push_back(c.key);
@@ -735,13 +895,14 @@ const char* start() {
     folder = folder.substr(0, folder.find_last_of('\\'));
     const std::string hot = "\\.vise-hot";
     if (folder.size() > hot.size() && !_stricmp(folder.c_str() + folder.size() - hot.size(), hot.c_str())) folder.resize(folder.size() - hot.size());
-    g_folder = folder + "\\ViceGaragePics\\";
+    g_folder = folder + "\\ViceGaragePics\\", menu::g_ini = folder + "\\ViceGaragePics.ini", menu::load();
     snprintf(menu::g_section.version, sizeof(menu::g_section.version), "%s", entry::mod.version);
     family::join(&menu::g_section);
+    share::start();
     return nullptr;
 }
 void stop() {
-    family::leave();
+    family::leave(), share::stop();
     camera::g_on = false;
     if (camera::g_hooked) Sleep(150), app::leave(), app::uninstall(), camera::putBack(), Sleep(100);
 }

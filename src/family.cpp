@@ -13,19 +13,20 @@ namespace family {
 namespace {
 
 // The events (family_wire.h has their JSON). mine: a script asks whether its mod is here; here and gone: the mod's answer and its
-// going; ask: the script that shows the app wants the sections; section: one mod's rows; press: a key on one of them.
-constexpr const char* kNames[] = {"vicegarage.app.mine", "vicegarage.app.ask", "vicegarage.app.press", "vicegarage.app.here"};
-enum { kMine, kAsk, kPress, kHere };
+// going; ask: the script that shows the app wants the sections; section: one mod's rows; press: a key on one of them; hello: a script
+// says it runs (it also answers a mod's "here").
+constexpr const char* kNames[] = {"vicegarage.app.mine", "vicegarage.app.ask", "vicegarage.app.press", "vicegarage.app.here", "vicegarage.app.hello"};
+enum { kMine, kAsk, kPress, kHere, kHello, kNamed };
 constexpr char kGone[] = "vicegarage.app.gone", kSection[] = "vicegarage.app.section";
 constexpr int kRows = 32;
-constexpr int kScriptId = 101, kIconId = 102;  // app.rc
+constexpr int kScriptId = 101, kIconId = 102, kSplashId = 103;  // app.rc
 
 Section* g_mine;
-vise_handle_t g_subs[4]{};
+vise_handle_t g_subs[kNamed]{};
 bool g_leaving, g_subscribed, g_asked, g_heardScript, g_told, g_otherFirst;
 ULONGLONG g_firstKeep, g_nextSend;
-wchar_t g_script[MAX_PATH], g_icon[MAX_PATH], g_iconDir[MAX_PATH];
-char g_iconName[96];  // the icon as the script names it, under VISE's scripts folder
+wchar_t g_script[MAX_PATH], g_icon[MAX_PATH], g_splash[MAX_PATH], g_iconDir[MAX_PATH];
+char g_iconName[96], g_splashName[96];  // the pictures as the script names them, under VISE's scripts folder
 Row g_rows[kRows];
 char g_out[32768], g_last[32768];
 size_t g_lastLen;
@@ -80,6 +81,9 @@ void VISE_CALL heard(void* user, vise_str_view_t, vise_str_view_t payload) {
         send(false);
         break;
     }
+    case kHello:  // VISE runs our scripts. After a reload of this mod its own copy runs on: the file is written anew only when it changed
+        g_heardScript = true;
+        break;
     case kHere:  // another mod of the family: the one whose name comes first tells about a missing app
         if (wire::readMod(in, payload.len, mod) && strcmp(mod, g_mine->name) < 0) g_otherFirst = true;
         break;
@@ -90,7 +94,7 @@ void subscribe() {
     const vise_host_api_v1* a = host::api();
     if (!a || !a->subscribe_event || !a->emit_event) return;
     g_subscribed = true;
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < kNamed; i++)
         if (const vise_status_t s = a->subscribe_event(a->ctx, view(kNames[i]), heard, reinterpret_cast<void*>(static_cast<intptr_t>(i)), &g_subs[i]); s != VISE_OK)
             say("no events: ", vise_status_name(s));
     emitMod(kNames[kHere]);  // for scripts that were there first
@@ -115,7 +119,7 @@ bool put(const wchar_t* path, const char* head, size_t headLen, const char* body
     if (in != INVALID_HANDLE_VALUE) {
         LARGE_INTEGER size{};
         bool same = GetFileSizeEx(in, &size) && static_cast<size_t>(size.QuadPart) == headLen + bodyLen;
-        static char was[65536];
+        static char was[1 << 18];
         DWORD got = 0;
         same = same && headLen + bodyLen <= sizeof(was) && ReadFile(in, was, static_cast<DWORD>(headLen + bodyLen), &got, nullptr) && got == headLen + bodyLen &&
                !memcmp(was, head, headLen) && !memcmp(was + headLen, body, bodyLen);
@@ -131,7 +135,7 @@ bool put(const wchar_t* path, const char* head, size_t headLen, const char* body
 }
 
 // The script and its icon into VISE's scripts folder, in VISE's own folder (where vise_core.dll is: VISE runs the plugins from
-// copies elsewhere): scripts\vicegarage_app_<mod>.luau and scripts\vicegarage_app\<mod>.png.
+// copies elsewhere): scripts\vicegarage_app_<mod>.luau, scripts\vicegarage_app\<mod>.png and <mod>_splash.png.
 void writeScript() {
     wchar_t dir[MAX_PATH];
     const HMODULE core = GetModuleHandleW(L"vise_core.dll");
@@ -144,17 +148,19 @@ void writeScript() {
     swprintf_s(g_iconDir, L"%s\\scripts\\vicegarage_app", dir);
     swprintf_s(g_script, L"%s\\scripts\\vicegarage_app_%s.luau", dir, lower);
     swprintf_s(g_icon, L"%s\\%s.png", g_iconDir, lower);
+    swprintf_s(g_splash, L"%s\\%s_splash.png", g_iconDir, lower);
     snprintf(g_iconName, sizeof(g_iconName), "vicegarage_app/%ls.png", lower);
-    const char *script, *icon;
-    DWORD scriptSize, iconSize;
-    if (!resource(kScriptId, script, scriptSize) || !resource(kIconId, icon, iconSize)) return say("the script is missing from the plugin");
+    snprintf(g_splashName, sizeof(g_splashName), "vicegarage_app/%ls_splash.png", lower);
+    const char *script, *icon, *splash;
+    DWORD scriptSize, iconSize, splashSize;
+    if (!resource(kScriptId, script, scriptSize) || !resource(kIconId, icon, iconSize) || !resource(kSplashId, splash, splashSize)) return say("the script is missing from the plugin");
     wchar_t scripts[MAX_PATH];
     swprintf_s(scripts, L"%s\\scripts", dir);
     CreateDirectoryW(scripts, nullptr);
     CreateDirectoryW(g_iconDir, nullptr);
-    char head[200];
-    const int headLen = snprintf(head, sizeof(head), "local MOD = \"%s\"\nlocal ICON = \"%s\"\n", g_mine->name, g_iconName);
-    if (!put(g_icon, "", 0, icon, iconSize) || !put(g_script, head, static_cast<size_t>(headLen), script, scriptSize)) return say("its script could not be written to VISE's scripts folder");
+    char head[300];
+    const int headLen = snprintf(head, sizeof(head), "local MOD = \"%s\"\nlocal ICON = \"%s\"\nlocal SPLASH = \"%s\"\n", g_mine->name, g_iconName, g_splashName);
+    if (!put(g_icon, "", 0, icon, iconSize) || !put(g_splash, "", 0, splash, splashSize) || !put(g_script, head, static_cast<size_t>(headLen), script, scriptSize)) return say("its script could not be written to VISE's scripts folder");
     say("script in VISE's scripts folder");
 }
 
@@ -193,6 +199,7 @@ void leave() {
             if (a && a->unsubscribe_event && (h.id || h.generation)) a->unsubscribe_event(a->ctx, h), h = {};
     }
     if (g_script[0]) DeleteFileW(g_script);
+    if (g_splash[0]) DeleteFileW(g_splash);
     if (g_icon[0]) DeleteFileW(g_icon), RemoveDirectoryW(g_iconDir);
     g_mine = nullptr;
 }

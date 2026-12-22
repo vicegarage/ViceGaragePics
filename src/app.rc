@@ -1,3 +1,4 @@
-// The ViceGarage app (family.h): its script and icon, which family.cpp writes into VISE's scripts folder.
+// The ViceGarage app (family.h): its script, icon and splash, which family.cpp writes into VISE's scripts folder.
 101 RCDATA "app.luau"
 102 RCDATA "app_icon.png"
+103 RCDATA "app_splash.png"

@@ -85,7 +85,7 @@ inline void leave() {
 
 // ---- The rows -----------------------------------------------------------------------------------------------------------------------------------------
 // The app shows three lists: cars that are out, impounded, in the garage. While it fills them, its script holds the cars themselves as three lists too, the addresses
-// side by side: out, garage, impounded. Every row has its number, counted through all three in the order of the screen.
+// side by side: out, garage, impounded. Every row has its number, counted through all three in the order of the screen, "Empty" rows too.
 // A list: its kind, +8 its array, +0x10 how many. An array: +8 how many, +0x10 the size of one, its elements from +0x28. An element of a row list is a box, +8 the row.
 struct Counters { std::atomic<uint32_t> rows{0}, given{0}, odd{0}, images{0}, grown{0}, alone{0}; } inline g_seen;
 inline std::atomic<uint32_t> g_oddRow{0}, g_oddWhy{0};
@@ -202,6 +202,11 @@ inline std::vector<uint32_t> keysFor(uint64_t field) {
 
 inline std::atomic<bool> g_lost{false};  // a row was built while our pictures are not in the icon set: the game loaded it anew
 
+// A character without a car has a row that says "Empty". It has a number like the others, but no car in the lists: so the rows after it are one further than their cars.
+inline std::vector<uint32_t> g_empty;  // the numbers of those rows on the page now being filled; row thread only
+inline bool isEmpty(uint64_t row) { return !get<uint64_t>(row + 0x10) && !get<uint32_t>(row + 0x18) && get<uint32_t>(row + 0x30) == 1; }  // no name, no icon, switched off
+inline uint32_t carAt(uint32_t number) { return number - static_cast<uint32_t>(std::count_if(g_empty.begin(), g_empty.end(), [&](uint32_t e) { return e < number; })); }
+
 using RowAdded = void (*)(uint64_t, int);
 inline RowAdded g_rowAdded = nullptr;
 inline void dress(uint64_t field) {
@@ -214,6 +219,8 @@ inline void dress(uint64_t field) {
     for (uint32_t i = 0; i < n; i++) {
         const uint64_t row = get<uint64_t>(get<uint64_t>(array + 0x28 + 8ull * i) + 8);
         const uint32_t kind = get<uint32_t>(row + 0x18), number = get<uint32_t>(row + 8);
+        if (inScript(row) && !number && n == 1) g_empty.clear();  // the first row of a page
+        if (inScript(row) && number < 1000 && isEmpty(row) && std::find(g_empty.begin(), g_empty.end(), number) == g_empty.end()) g_empty.push_back(number);
         if (!inScript(row) || number >= 1000 || std::find(std::begin(kKinds), std::end(kKinds), kind) == std::end(kKinds)) continue;  // another app's, or done before
         if (g_set.at && !setStillOurs()) { g_lost = true; return; }  // a name nobody knows would leave the row empty
         if (keys.empty()) {
@@ -221,13 +228,14 @@ inline void dress(uint64_t field) {
             if (keys.empty()) { g_seen.rows++, g_seen.odd++, g_oddRow = number, g_oddWhy = 0; return; }
         }
         g_seen.rows++;
-        uint32_t key = number < keys.size() ? keys[number] : 0;
-        if (key && !g_fromBefore) g_lastKinds[number] = kind;                   // remembered for a later opening
-        if (key && g_fromBefore && g_lastKinds[number] != kind) {              // not the row it was then
-            g_kindRow = number, g_kindThen = g_lastKinds[number], g_kindNow = kind, g_kindCar = key, g_kindsDiffer++;
+        const uint32_t car = carAt(number);
+        uint32_t key = car < keys.size() ? keys[car] : 0;
+        if (key && !g_fromBefore) g_lastKinds[car] = kind;                      // remembered for a later opening
+        if (key && g_fromBefore && g_lastKinds[car] != kind) {                 // not the row it was then
+            g_kindRow = number, g_kindThen = g_lastKinds[car], g_kindNow = kind, g_kindCar = key, g_kindsDiffer++;
             AcquireSRWLockExclusive(&g_rowNoteLock);
             char t[120];
-            snprintf(t, sizeof(t), " row %u car %08X icon then %08X now %08X;", number, key, g_lastKinds[number], kind);
+            snprintf(t, sizeof(t), " row %u car %08X icon then %08X now %08X;", number, key, g_lastKinds[car], kind);
             g_rowNote += t;
             ReleaseSRWLockExclusive(&g_rowNoteLock);
             key = 0;

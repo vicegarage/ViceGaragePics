@@ -149,10 +149,12 @@ inline bool scan(uint64_t field, uint32_t back, uint32_t ahead, const std::vecto
     const uint64_t end = (field & ~uint64_t{0xFFF}) + ahead, start = end - back - ahead;
     if (field < 0x10000 + uint64_t{back}) return false;
     mem.assign((back + ahead) / 8, 0);
-    for (uint64_t p = start; p < end; p += 0x1000) {  // a page that cannot be read stays 0; it is asked first, as a fault is slow
-        MEMORY_BASIC_INFORMATION m;
-        if (!VirtualQuery(reinterpret_cast<const void*>(p), &m, sizeof(m)) || m.State != MEM_COMMIT || (m.Protect & (PAGE_GUARD | PAGE_NOACCESS)) || !(m.Protect & 0xEE)) continue;
-        copy(reinterpret_cast<uint8_t*>(mem.data()) + (p - start), reinterpret_cast<const void*>(p), 0x1000);
+    // A page that cannot be read stays 0. Read this way it costs no fault. Never VirtualQuery: it goes through the whole region, and the game's are huge
+    // (these 33 pages stopped the game for a good part of 175 ms at each opening, the user, 2026-12-22).
+    for (uint64_t p = start; p < end; p += 0x1000) {
+        SIZE_T got = 0;
+        uint8_t* const to = reinterpret_cast<uint8_t*>(mem.data()) + (p - start);
+        if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(p), to, 0x1000, &got) || got != 0x1000) memset(to, 0, 0x1000);
     }
     for (size_t i = mem.size() - 2; i-- > 0;) {
         const uint64_t at[3] = {mem[i], mem[i + 1], mem[i + 2]};
@@ -173,12 +175,16 @@ inline bool g_fromBefore = false;                     // the keys now in use are
 inline std::atomic<uint32_t> g_kindRow{0}, g_kindThen{0}, g_kindNow{0}, g_kindCar{0}, g_kindsDiffer{0};  // the last row left plain for its icon, for the log
 inline SRWLOCK g_rowNoteLock = SRWLOCK_INIT;
 inline std::string g_rowNote;  // every row left plain for its icon; logged by the script
+inline std::atomic<bool> g_unknown{false};  // a car in the lists that we don't know to be the player's: the script looks through what they own again
 inline std::vector<uint32_t> carsOnScreen(uint64_t field) {
-    const std::vector<cars::Car> saved = cars::all();
+    // With the owned cars as last found: to walk through all the player owns takes 30 to 170 ms, and a registered car is looked for when it is registered.
+    const std::vector<cars::Car> saved = cars::all(false);
     std::vector<uint32_t> out;
     uint64_t lists[3] = {}, slot = 0;
     if (scan(field, 0x20000, 0x1000, saved, out, lists, slot)) {
         g_found.atPage++;
+        for (const uint32_t key : out)
+            if (key && std::none_of(saved.begin(), saved.end(), [&](const cars::Car& c) { return c.key == key; })) g_unknown = true;
         // The icons are kept from rows matched earlier with the same order: a page's rows can come in more than one batch, each finding the lists anew
         // (2026-12-18 10:48: resetting them here lost the first two rows' icons, and those rows stayed plain on the next opening).
         if (out != g_lastOrder) g_lastOrder = out, g_lastKinds.assign(out.size(), 0);

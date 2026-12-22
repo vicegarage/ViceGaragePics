@@ -777,6 +777,7 @@ void script() {
         }
         const bool due = again && now >= again;
         sayWhatTheAppDid();
+        if (app::g_unknown.exchange(false)) events::happened(8);
         if (app::g_lost.exchange(false)) events::happened(1);
         if (!events::g_why && !due) continue;
         if (now - events::g_at < 1500 || !playing()) continue;  // a moment for the game to finish what it is at

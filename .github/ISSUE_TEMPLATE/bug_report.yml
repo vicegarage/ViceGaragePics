@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in the mod does not work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. The log file is the most useful thing you can give: most reports can only be solved with it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what the game did instead.
+      placeholder: I put a car away at The Y Parking Lot. When I drove there, the lot was empty.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: The steps, if you know them. Say so if it happened only once.
+      placeholder: |
+        1. Own The Y Parking Lot
+        2. Order a second car in the delivery app
+        3. Drive to the lot
+  - type: textarea
+    id: log
+    attributes:
+      label: vise.log
+      description: |
+        Play until the problem shows, close the game, then drag `vise.log` from your VISE folder into this box.
+        Send the whole file, not a part of it. It can show your Windows user name in folder paths: change that if you mind.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The mod, VISE and the game build, if you know them. The log has them too.
+      placeholder: ViceGarage 0.4.2, VISE 0.9.7, game 1.0.2.1
+  - type: checkboxes
+    id: suite
+    attributes:
+      label: Which of these are installed
+      options:
+        - label: ViceGarage
+        - label: ViceGaragePics
+        - label: ViceGarageBoats
+  - type: textarea
+    id: mods
+    attributes:
+      label: Other mods
+      description: Everything else in your plugins and packages folders, with versions if you know them. Parq matters most.
+      placeholder: Parq 0.4.0, ...
+  - type: textarea
+    id: save
+    attributes:
+      label: Your save
+      description: Which home you have, which lots or marinas you own, and about how many cars or boats are registered.
+      placeholder: Home 4, I own The Y Parking Lot only, 6 registered cars
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Screenshots or video
+      description: Optional. A picture of the app, the map or the empty spot often helps.

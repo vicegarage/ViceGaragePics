@@ -286,8 +286,19 @@ inline bool known(float now, float plain, float Sizes::*which) {
 
 using ImageChanged = void (*)(uint64_t, const uint32_t*);
 inline ImageChanged g_imageChanged = nullptr;
+// The star ViceGarage puts on a favourite car's row: as the small sign of a row with a picture it is half as big, or it hides the car.
+constexpr uint32_t kStar = 0xF325A796;  // BLIP_EMOJI_STAR
+constexpr float kStarSize = 64;
+inline void star(uint64_t sign, bool pictured) {
+    const bool small = pictured && get<uint32_t>(sign + 0x190) == kStar;
+    const float from = small ? kPlain : kStarSize, to = small ? kStarSize : kPlain;  // only what still is one of the two sizes we know
+    for (const uint32_t at : {0x48u, 0x4Cu})
+        if (get<float>(sign + at) == from) copy(reinterpret_cast<void*>(sign + at), &to, 4);
+}
 inline void size(uint64_t image) {
     if (get<uint64_t>(image + 0x188) != kBlips) return;
+    if (const uint64_t icons = get<uint64_t>(image + 0x70), first = icons ? child(icons, 0) : 0; first && first != image && child(icons, 1) == image)
+        star(image, get<uint64_t>(first + 0x188) == kBlips && isOurs(get<uint32_t>(first + 0x190)));  // the small sign itself changed
     const bool ours = isOurs(get<uint32_t>(image + 0x190)), was = get<float>(image + 0x48) != kPlain && known(get<float>(image + 0x48), kPlain, &Sizes::width) && known(get<float>(image + 0x4C), kPlain, &Sizes::height);
     if (!ours && !was) return;
     g_seen.images++;
@@ -302,6 +313,7 @@ inline void size(uint64_t image) {
     if (const uint64_t badge = child(icons, 1); badge && badge != image) {  // the small sign over the icon goes into the corner
         const uint32_t sits[2] = {ours ? 2u : 1u, ours ? 2u : 1u};
         if (get<uint32_t>(badge + 0x60) <= 2 && get<uint32_t>(badge + 0x64) <= 2) copy(reinterpret_cast<void*>(badge + 0x60), sits, 8);
+        if (get<uint64_t>(badge + 0x188) == kBlips) star(badge, ours);
     }
     turn(child(line, 1), 0x40, kPlainText, &Sizes::text), turn(card, 0x4C, kPlainRow, &Sizes::row);
     if (get<float>(card + 0x4C) == (ours ? big.row : kPlainRow)) g_seen.grown++;

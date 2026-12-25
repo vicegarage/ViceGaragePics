@@ -908,4 +908,4 @@ void stop() {
     if (camera::g_hooked) Sleep(150), app::leave(), app::uninstall(), camera::putBack(), Sleep(100);
 }
 
-const entry::Mod entry::mod{"ViceGaragePics", "0.3.2", start, stop, script};
+const entry::Mod entry::mod{"ViceGaragePics", "0.3.3", start, stop, script};

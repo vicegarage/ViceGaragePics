@@ -12,7 +12,7 @@ otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-v
 - Your phone has a **ViceGarage** app, shared by the mods of the suite and drawn on the phone itself. Its Pictures
   tab has the size of the pictures, from 50% to 120%, and **Take all pictures again**, for when you want new ones.
 - With [ViceGarageBoats](https://github.com/vicegarage/ViceGarageBoats) 0.1.2 or later, your boats have their pictures in its Boat
-  Hoes app.
+  Hoes app. From 0.2.0 on, the pictures show the paint, fabrics and parts from its Rub 'n' Tug Marine shops.
 
 <p align="center"><img src="images/garage.jpg" width="800" alt="Pictures the mod took of cars, pickups, a motorbike and boats"></p>
 

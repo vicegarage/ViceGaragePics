@@ -447,6 +447,17 @@ bool shoot(const cars::Car& c, std::vector<uint32_t>& pixels) {
             if (to < g_studio.scale * .85f && g_studio.rebuild(to) && emptyAgain(36)) continue;
             if (!g_studio.up) return false;
         }
+        // A roof on thin tubes hangs on the boat in one copy and not in the next (seen with the game's mirrors on low), and is cut away with them: of some more, the one
+        // with the most on it. Only where something was put on at Rub 'n' Tug.
+        for (int more = 0; !r.why && c.made.shop && more < 5; more++) {
+            if (!freshFrames(6) || !camera::copyLayers()) break;
+            still::Layers m{camera::layerOf(1), camera::layerOf(2), camera::layerOf(3), camera::layerOf(4), camera::layerOf(6), static_cast<float>(angle)};
+            still::Result other;
+            apart([&] { other = still::cut(m, g_studio.emptyLayer[g_studio.view(angle)], g_studio.emptyFacing[g_studio.view(angle)], kWidth, kHeight); });
+            camera::releaseLayers();
+            const auto size = [](const still::Result& x) { return (x.car.x1 - x.car.x0) * (x.car.y1 - x.car.y0); };
+            if (!other.why && other.car.x0 >= 16 && other.car.y0 >= 16 && size(other) > size(r)) r = std::move(other);
+        }
         if (!r.why) {
             logf("car %08X: picture from %d..%d x %d..%d, studio %.0f m to the side of the player", c.key, r.car.x0, r.car.x1, r.car.y0, r.car.y1, away());
             pixels = std::move(r.pixels);
@@ -508,6 +519,20 @@ void fromFiles(std::vector<cars::Car>& todo) {
 constexpr uint64_t kStays = 60000;  // the studio stands this long after the last picture: the next car may come soon
 uint64_t g_studioUntil = 0;
 
+// What is put on a vehicle (a boat's roof, what lies on its deck) are objects of their own, and each is left out from some distance on, times the zoom of the player's
+// camera: in the studio, some 110 m from it, they came and went from one copy to the next (2026-12-25). So all that hang on the one in the studio show from any distance.
+void partsFromAfar() {
+    const Vehicle v = g_studio.car[0];
+    const int set = nat::invoke<int>(0xCCDFF9A55E50E9F7ull, FALSE);  // CREATE_ITEMSET
+    if (!set) return;
+    const int n = nat::invoke<int>(0xF9ACE1E1A64A83B4ull, ENTITY::GET_ENTITY_COORDS(v, FALSE), g_studio.reach() + 3, set, 3);  // _GET_ENTITIES_NEAR_POINT: objects
+    for (int i = 0; i < n && i < 400; i++) {
+        const Object o = nat::invoke<Object>(0xAFE31A23E7FECC6Dull, nat::invoke<int>(0xF05489EDD8A5D1D3ull, i, set));  // _GET_OBJECT_FROM_INDEXED_ITEM
+        if (o.valid() && nat::invoke<BOOL>(0x6B68FAC1EAB5C3ADull, o, v)) nat::invoke<void>(0x58378840A04BF80Full, o, 2000);  // IS_ENTITY_ATTACHED_TO_ENTITY, SET_ENTITY_LOD_DIST
+    }
+    nat::invoke<void>(0xEFAB646D8ED43960ull, set);  // DESTROY_ITEMSET
+}
+
 // A car just made may still change while its model and paint come in (not proven: what looked like that on 2026-12-17 may have been the camera zooming). So
 // before the photograph: copies of the paint layer a second apart until two show next to no change (an unchanged studio: under 0.008 of the samples), at most 5.
 bool settled() {
@@ -515,6 +540,7 @@ bool settled() {
     int calm = 0, copies = 0;
     float change = -1;
     for (; copies < 5 && calm < 1; copies++) {
+        partsFromAfar();  // each time: they come one after the other
         if (!camera::copyLayers()) return false;
         const still::Layer l = camera::layerOf(1);
         now.clear();
@@ -575,7 +601,8 @@ void make(const std::vector<cars::Car>& missing) {
                         g_forced = objectOf(g_studio.car[0]);  // its own model, however far the player is
                         const float needs = g_studio.needs();  // first: it measures the car, and where it stands before the wall depends on that
                         g_studio.stand();
-                        if (needs != g_studio.scale || (needs > 1 && g_studio.reach() > g_studio.wallAt + .1f)) {
+                        ok = share::dress(c, g_studio.car[0]);  // only now: it stands frozen
+                        if (ok && (needs != g_studio.scale || (needs > 1 && g_studio.reach() > g_studio.wallAt + .1f))) {
                             ENTITY::SET_ENTITY_VISIBLE(g_studio.car[0], FALSE);
                             ok = g_studio.rebuild(needs);
                             if (ok) waitMs(700), ok = shootEmpty(36);
@@ -778,6 +805,7 @@ void script() {
         const bool due = again && now >= again;
         sayWhatTheAppDid();
         if (app::g_unknown.exchange(false)) events::happened(8);
+        if (share::g_changed.exchange(false)) events::happened(4);
         if (app::g_lost.exchange(false)) events::happened(1);
         if (!events::g_why && !due) continue;
         if (now - events::g_at < 1500 || !playing()) continue;  // a moment for the game to finish what it is at
@@ -813,6 +841,7 @@ void script() {
         int known = 0;
         std::set<uint32_t> seenNow;
         // Only a stored look, or a retry: who owns what can't have changed, so the kept keys do (issue #3: the walk was a 45 ms stutter every 30 s).
+        share::askMarks();
         const bool ownersMayChange = (why & (1 | 2 | 8 | 16)) != 0;
         for (const cars::Car& c : cars::all(ownersMayChange)) {
             known++, seenNow.insert(c.key);
@@ -834,6 +863,7 @@ void script() {
                     if (o.second != m.second) snprintf(t, sizeof(t), " second %08X->%08X;", o.second, m.second), d += t;
                     if (o.seed != m.seed) snprintf(t, sizeof(t), " seed %u->%u;", o.seed, m.seed), d += t;
                     if (o.plated != m.plated || memcmp(o.plate, m.plate, 8)) snprintf(t, sizeof(t), " plate '%.8s'(%d)->'%.8s'(%d);", o.plate, o.plated, m.plate, m.plated), d += t;
+                    if (o.shop != m.shop) snprintf(t, sizeof(t), " Rub 'n' Tug's work %08X->%08X;", o.shop, m.shop), d += t;
                     if (o.parts != m.parts) {
                         snprintf(t, sizeof(t), " parts %zu->%zu:", o.parts.size(), m.parts.size()), d += t;
                         int shown = 0;

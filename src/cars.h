@@ -1,6 +1,7 @@
 // The player's saved cars: how each one looks (the game keeps a record per car), and a copy of one with that look.
 #pragma once
 #include "camera.h"
+#include <map>
 
 namespace cars {
 constexpr uint32_t kCount = 0xA4B9C2C, kRecords = 0xA4B9C30;
@@ -14,7 +15,18 @@ struct LookParts {
     std::vector<uint32_t> parts;
     char plate[9] = {};
     bool plated = false;
+    uint32_t shop = 0;
 };
+// What ViceGarageBoats says about its boats (share.h): by the key of the look, a number for what was bought at Rub 'n' Tug. The game's record knows nothing of it.
+inline SRWLOCK g_shopLock = SRWLOCK_INIT;
+inline std::map<uint32_t, uint32_t> g_shop;
+inline uint32_t shopOf(uint32_t key) {
+    AcquireSRWLockShared(&g_shopLock);
+    const auto at = g_shop.find(key);
+    const uint32_t mark = at == g_shop.end() ? 0 : at->second;
+    ReleaseSRWLockShared(&g_shopLock);
+    return mark;
+}
 struct Car {
     uint32_t key = 0, base = 0;
     uint64_t look = 0;  // changes when the paint or a part does
@@ -112,11 +124,13 @@ inline std::vector<Car> all(bool freshOwners = true) {
         const uint16_t seed = s.seed & 0x7FFF;
         uint64_t h = mix(0xCBF29CE484222325ull, &kPictureVersion, 8);
         h = mix(mix(mix(h, &s.base, 8), &seed, 2), parts.data(), s.count * 4ull);
+        const uint32_t shop = shopOf(s.key);
+        if (shop) h = mix(h, &shop, 4);  // none: the look is what it always was, and so is its picture's file
         for (uint8_t& c : s.plate) if (!c) c = ' ';  // the same plate comes with a space or with nothing at its end
         // The plate is not part of the look (the user, 2026-12-18): the game gave the orange truck a new plate now and then, and each one asked for a picture,
         // in which a plate can hardly be read anyway. It is still kept, for the log.
         Car c{s.key, s.base, h};
-        c.made.base = s.base, c.made.second = s.second, c.made.seed = seed, c.made.parts = parts, c.made.plated = (s.flags[0] & 2) != 0;
+        c.made.base = s.base, c.made.second = s.second, c.made.seed = seed, c.made.shop = shop, c.made.parts = parts, c.made.plated = (s.flags[0] & 2) != 0;
         memcpy(c.made.plate, s.plate, 8);
         r.push_back(std::move(c));
     }

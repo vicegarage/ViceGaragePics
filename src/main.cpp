@@ -136,8 +136,12 @@ struct Studio {
     // A car the game makes below a water surface it puts on the surface (2026-12-18 09:3x: by the player's boat, and on the beach too: the sea's water reaches
     // under the beach). WATER::GET_WATER_HEIGHT_NO_WAVES(point, &height) says whether a point lies below water (tried at the beach: under the player yes, 100 m
     // inland no). So: below the player if that is dry, else the nearest dry place up to 120 m to the side; false when there is none.
+    // skip: how many of them to pass by, because nothing could be seen in a studio there. When there are no more, the first one again.
+    int skip = 0;
     bool dryPlace(float depth, Vector3& out) const {
         const Vector3 below = under(depth);
+        int passed = 0;
+        Vector3 first{};
         static const float kRing[] = {0, 40, 80, 120};
         for (const float r : kRing)
             for (int k = 0; k < (r ? 8 : 1); k++) {
@@ -145,10 +149,12 @@ struct Studio {
                 const Vector3 at{below.x + r * std::cos(a), below.y + r * std::sin(a), below.z, 0};
                 alignas(16) float h[4] = {};
                 if (nat::invoke<bool>(0x5D9D3FC0230C96F5ull, at, reinterpret_cast<Any>(h))) continue;
+                if (!passed) first = at;
+                if (passed++ < skip) continue;
                 out = at;
                 return true;
             }
-        return false;
+        return passed ? out = first, true : false;
     }
     // Did the game leave everything where it was put, and is the studio well below the player? false: something is wrong, said in the log.
     bool stayed(const char* when) const {
@@ -421,6 +427,7 @@ bool shoot(const cars::Car& c, std::vector<uint32_t>& pixels) {
         ENTITY::SET_ENTITY_VISIBLE(g_studio.car[0], TRUE), waitMs(700);
         return ok;
     };
+    int nothing = 0;  // so often there was no car to be seen
     bool roomAbove = false;  // made for something that reached out at the top
     for (int attempt = 0; attempt < 4; attempt++) {
         comeAlong();
@@ -463,7 +470,10 @@ bool shoot(const cars::Car& c, std::vector<uint32_t>& pixels) {
             pixels = std::move(r.pixels);
             return true;
         }
-        logf("car %08X: %s (%d..%d x %d..%d), studio %.0f m away, our mirror drawn %d", c.key, r.why, r.car.x0, r.car.x1, r.car.y0, r.car.y1, away(), camera::drawing());
+        logf("car %08X: %s (%d..%d x %d..%d of %d x %d), studio %.0f m away, our mirror drawn %d", c.key, r.why, r.car.x0, r.car.x1, r.car.y0, r.car.y1, g_layerWide, g_layerHigh, away(), camera::drawing());
+        // Four times nothing to be seen: something is wrong with this studio (seen 2026-12-25 with one that was set up while the save was still loading; it stood there for
+        // every later try, and each failed the same way). It goes, and the next one stands somewhere else.
+        if (strstr(r.why, "no car") && ++nothing == 4) return g_studio.skip = (g_studio.skip + 1) % 8, g_studio.down(), logf("nothing can be seen in this studio: the next one stands elsewhere"), false;
         const bool wider = strstr(r.why, "edge") || (g_studio.scale > 1 && r.car.x1 > r.car.x0 && (r.car.x0 < 16 || r.car.y0 < 16)) || (r.car.x1 > r.car.x0 && (r.car.x0 < 16 || r.car.y0 < 16) && r.car.x1 - r.car.x0 > paint.width / 3);
         // Not even with the wider angle, or already before the wall: from further away.
         const bool further = wider && (g_studio.scale > 1 || angle == 50);

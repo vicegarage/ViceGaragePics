@@ -147,7 +147,8 @@ inline Outline outline(const Layer& paint, const Layer& paintEmpty, const Layer&
     for (int y = 0; y < bh; y++)
         for (int x = 0; x < bw; x++)
             if (solid[static_cast<size_t>(y) * bw + x]) b = {(std::min)(b.x0, x), (std::min)(b.y0, y), (std::max)(b.x1, x + 1), (std::max)(b.y1, y + 1)};
-    if (b.x1 - b.x0 < 20 || b.y1 - b.y0 < 8) return o.why = "no car in the picture", o;
+    // 20 x 8 blocks of a picture 1920 wide; the game's mirror quality on low gives one of some 350, where a sailing boat far enough away for its mast is 15 wide.
+    if (b.x1 - b.x0 < std::clamp(bw / 24, 6, 20) || b.y1 - b.y0 < std::clamp(bh / 33, 3, 8)) return o.why = "no car in the picture", o;
     o.car = {b.x0 * kBlock, b.y0 * kBlock, b.x1 * kBlock, b.y1 * kBlock};
     if (b.x0 == 0 || b.y0 == 0 || b.x1 == bw || b.y1 == bh) return o.why = "the car reaches over the edge", o;
     // Well inside the solid part everything counts; along its edge only what changed, which gives the edge its softness.

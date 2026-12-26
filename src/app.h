@@ -181,7 +181,8 @@ inline std::vector<uint32_t> carsOnScreen(uint64_t field) {
     const std::vector<cars::Car> saved = cars::all(false);
     std::vector<uint32_t> out;
     uint64_t lists[3] = {}, slot = 0;
-    if (scan(field, 0x20000, 0x1000, saved, out, lists, slot)) {
+    // Opened again without the phone being closed, the page's field lies far from the lists; what it points to still lies by them.
+    if (scan(field, 0x20000, 0x1000, saved, out, lists, slot) || scan(get<uint64_t>(field), 0x20000, 0x1000, saved, out, lists, slot)) {
         g_found.atPage++;
         for (const uint32_t key : out)
             if (key && std::none_of(saved.begin(), saved.end(), [&](const cars::Car& c) { return c.key == key; })) g_unknown = true;

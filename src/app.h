@@ -110,20 +110,18 @@ inline uint64_t g_page = 0;  // the page now being filled; row thread only
 inline bool inScript(uint64_t p) { return nearPage(p, g_page); }
 inline std::atomic<uint64_t> g_far[3];  // the first list turned down for its address: page, list, array; for the log
 
-// The keys of a list of cars; false when it is no such list: at least half of them have to be cars the game has saved. One that isn't must not cost the others their pictures.
-inline bool keysOf(uint64_t list, const std::vector<cars::Car>& saved, std::vector<uint32_t>& keys) {
+// The keys of a list of cars, and how many of them are the player's; false when it is no such list.
+inline bool keysOf(uint64_t list, const std::vector<uint32_t>& ours, std::vector<uint32_t>& keys, uint32_t& known) {
     const uint64_t array = get<uint64_t>(list + 8);
     const uint32_t n = get<uint32_t>(list + 0x10);
     keys.clear();
     if (!n) return true;
     if (n > 1000 || !inScript(array) || get<uint32_t>(array + 0x10) != 0x40 || n > get<uint32_t>(array + 8)) return false;
-    uint32_t known = 0;
     for (uint32_t i = 0; i < n; i++) {
         const uint32_t key = get<uint32_t>(array + 0x28 + 0x40ull * i + 0x34);
-        known += std::any_of(saved.begin(), saved.end(), [&](const cars::Car& c) { return c.key == key; });
+        known += std::find(ours.begin(), ours.end(), key) != ours.end();
         keys.push_back(key);
     }
-    if (known * 2 < n) return false;
     return true;
 }
 
@@ -132,19 +130,24 @@ struct Found { std::atomic<uint32_t> atPage{0}, before{0}, none{0}; } inline g_f
 
 // 0 when the three are the car lists, otherwise why not. The addresses are looked at before anything is read there: a read elsewhere costs a fault, and
 // faults are slow (reading first made a search take 866 ms, 2026-12-18 08:09).
-inline int listsAt(const uint64_t (&at)[3], const std::vector<cars::Car>& saved, std::vector<uint32_t>& out) {
+// At least half of all the cars have to be the player's, counted over the three lists together: one strange car alone in its list, an impounded one
+// whose look the game had dropped, cost all the others their pictures (Rune, 2026-12-26).
+inline int listsAt(const uint64_t (&at)[3], const std::vector<uint32_t>& ours, std::vector<uint32_t>& out) {
     std::vector<uint32_t> garage, impounded;
+    uint32_t known = 0;
     if (!inScript(at[0]) || !inScript(at[1]) || !inScript(at[2]) || at[0] == at[1] || at[1] == at[2] || at[0] == at[2]) return 1;
     const uint64_t kind = get<uint64_t>(at[0]);
     if (!kind || get<uint64_t>(at[1]) != kind || get<uint64_t>(at[2]) != kind) return 2;
-    if (!keysOf(at[0], saved, out) || !keysOf(at[1], saved, garage) || !keysOf(at[2], saved, impounded)) return 3;
-    if (out.size() + garage.size() + impounded.size() == 0) return 4;
+    if (!keysOf(at[0], ours, out, known) || !keysOf(at[1], ours, garage, known) || !keysOf(at[2], ours, impounded, known)) return 3;
+    const size_t all = out.size() + garage.size() + impounded.size();
+    if (all == 0) return 4;
+    if (known * size_t{2} < all) return 5;
     out.insert(out.end(), impounded.begin(), impounded.end()), out.insert(out.end(), garage.begin(), garage.end());
     return 0;
 }
 
 // Looks for three neighbouring addresses of car lists in the memory from `back` bytes before the page to `ahead` after it, nearest first. slot: where they lay.
-inline bool scan(uint64_t field, uint32_t back, uint32_t ahead, const std::vector<cars::Car>& saved, std::vector<uint32_t>& out, uint64_t (&lists)[3], uint64_t& slot) {
+inline bool scan(uint64_t field, uint32_t back, uint32_t ahead, const std::vector<uint32_t>& ours, std::vector<uint32_t>& out, uint64_t (&lists)[3], uint64_t& slot) {
     static std::vector<uint64_t> mem;
     const uint64_t end = (field & ~uint64_t{0xFFF}) + ahead, start = end - back - ahead;
     if (field < 0x10000 + uint64_t{back}) return false;
@@ -158,7 +161,7 @@ inline bool scan(uint64_t field, uint32_t back, uint32_t ahead, const std::vecto
     }
     for (size_t i = mem.size() - 2; i-- > 0;) {
         const uint64_t at[3] = {mem[i], mem[i + 1], mem[i + 2]};
-        if (listsAt(at, saved, out)) continue;
+        if (listsAt(at, ours, out)) continue;
         lists[0] = at[0], lists[1] = at[1], lists[2] = at[2], slot = start + 8 * i;
         return true;
     }
@@ -178,14 +181,16 @@ inline std::string g_rowNote;  // every row left plain for its icon; logged by t
 inline std::atomic<bool> g_unknown{false};  // a car in the lists that we don't know to be the player's: the script looks through what they own again
 inline std::vector<uint32_t> carsOnScreen(uint64_t field) {
     // With the owned cars as last found: to walk through all the player owns takes 30 to 170 ms, and a registered car is looked for when it is registered.
-    const std::vector<cars::Car> saved = cars::all(false);
-    std::vector<uint32_t> out;
+    // A car is theirs by its record or by who owns it: the game can drop the look of one that stays registered.
+    std::vector<uint32_t> ours = cars::ownedKeys(false), out;
+    for (const cars::Car& c : cars::all(false))
+        if (std::find(ours.begin(), ours.end(), c.key) == ours.end()) ours.push_back(c.key);
     uint64_t lists[3] = {}, slot = 0;
     // Opened again without the phone being closed, the page's field lies far from the lists; what it points to still lies by them.
-    if (scan(field, 0x20000, 0x1000, saved, out, lists, slot) || scan(get<uint64_t>(field), 0x20000, 0x1000, saved, out, lists, slot)) {
+    if (scan(field, 0x20000, 0x1000, ours, out, lists, slot) || scan(get<uint64_t>(field), 0x20000, 0x1000, ours, out, lists, slot)) {
         g_found.atPage++;
         for (const uint32_t key : out)
-            if (key && std::none_of(saved.begin(), saved.end(), [&](const cars::Car& c) { return c.key == key; })) g_unknown = true;
+            if (key && std::find(ours.begin(), ours.end(), key) == ours.end()) g_unknown = true;
         // The icons are kept from rows matched earlier with the same order: a page's rows can come in more than one batch, each finding the lists anew
         // (2026-12-18 10:48: resetting them here lost the first two rows' icons, and those rows stayed plain on the next opening).
         if (out != g_lastOrder) g_lastOrder = out, g_lastKinds.assign(out.size(), 0);

@@ -25,8 +25,15 @@ template <class... A> void logf(const char* f, A... a) {
     snprintf(b, sizeof(b), f, a...);
     host::log((std::string("ViceGaragePics: ") + b).c_str());
 }
-inline bool copy(void* d, const void* s, size_t n) {
-    __try { memcpy(d, s, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+// The call goes by way of a pointer that is read every time: Clang turns a plain memcpy of a few bytes into a bare read, which its __try does not cover.
+inline void* (*volatile g_memcpy)(void*, const void*, size_t) = memcpy;
+__declspec(noinline) inline bool copy(void* d, const void* s, size_t n) {
+    __try {
+        g_memcpy(d, s, n);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
 }
 // Asked of Windows, without trying: for a number that may not be an address at all (a failed read is caught, but some runners log each one).
 inline bool readable(uint64_t at, size_t n) {

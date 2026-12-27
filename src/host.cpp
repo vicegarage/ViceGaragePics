@@ -1,4 +1,5 @@
 #include "host.h"
+#include <windows.h>
 #include <atomic>
 #include <cstddef>
 #include <cstdio>
@@ -111,7 +112,17 @@ const char* hook(uint32_t rva, void* ours, void** was) {
     if (g_hookCount == static_cast<int>(sizeof(g_hooks) / sizeof(g_hooks[0]))) return "too many";
     vise_hook_desc_v1 d{};
     d.size = sizeof(d), d.target_rva = rva, d.detour = ours, d.original = was;
-    const vise_status_t s = a->register_hook(a->ctx, &d, &g_hooks[g_hookCount]);
+    vise_status_t s = a->register_hook(a->ctx, &d, &g_hooks[g_hookCount]);
+    // Not final: on a busy PC VISE sometimes can't stop the game's threads at once, and it does not try again itself.
+    if (s == VISE_ERR_UNAVAILABLE) {
+        const ULONGLONG since = GetTickCount64();
+        while (s == VISE_ERR_UNAVAILABLE && GetTickCount64() - since < 3000) Sleep(20), s = a->register_hook(a->ctx, &d, &g_hooks[g_hookCount]);
+        if (s == VISE_OK) {
+            char line[96];
+            snprintf(line, sizeof(line), "ViceGaragePics: the hook at 0x%X went in after %llu ms", rva, GetTickCount64() - since);
+            log(line);
+        }
+    }
     if (s != VISE_OK) return vise_status_name(s);
     g_hookCount++;
     return nullptr;

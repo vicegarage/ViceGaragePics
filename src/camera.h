@@ -384,8 +384,9 @@ inline bool waitStep(int until) {
 
 inline bool codeAsExpected() {
     for (const CodeSum& c : kStillCode)
-        // The program that runs the game may replace the copy functions with its own: those then start with a jump.
-        if (!codeIs(c) && !((c.at == kItemCopy || c.at == kItemFreeCopy || c.at == kTexLock || c.at == kTexUnlock) && (g_base[c.at] == 0xE9 || g_base[c.at] == 0xFF))) {
+        // The program that runs the game may replace the functions that copy, and those that say what a texture is used for next (Tequila's native renderer
+        // does): they then start with a jump, and do the same work when called.
+        if (!codeIs(c) && !((c.at == kItemCopy || c.at == kItemFreeCopy || c.at == kTexLock || c.at == kTexUnlock || c.at == kStateAsk || c.at == kStateSend) && (g_base[c.at] == 0xE9 || g_base[c.at] == 0xFF))) {
             logf("the game's code at %X is not what was expected", c.at);
             return false;
         }

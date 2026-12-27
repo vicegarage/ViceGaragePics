@@ -13,6 +13,7 @@ otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-v
   tab has the size of the pictures, from 50% to 120%, and **Take all pictures again**, for when you want new ones.
 - With [ViceGarageBoats](https://github.com/vicegarage/ViceGarageBoats) 0.1.2 or later, your boats have their pictures in its Boat
   Hoes app. From 0.2.0 on, the pictures show the paint, fabrics and parts from its Rub 'n' Tug Marine shops.
+- It works with Tequila's native PC renderer too, from Tequila 0.7.2 on.
 
 <p align="center"><img src="images/garage.jpg" width="800" alt="Pictures the mod took of cars, pickups, a motorbike and boats"></p>
 
@@ -24,7 +25,7 @@ Offline story mode only. This repo contains no game files.
 
 ## Requires VISE
 
-**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 0.9.5 or later.** VISE is a separate, free
+**This mod does not run without [VISE](https://github.com/letilav0/VISE), version 1.0.1 or later.** VISE is a separate, free
 project that loads mods into the game. Download it from the [VISE releases page](https://github.com/letilav0/VISE/releases)
 and install it first, **with its own installer**: the ViceGarage app uses the menu kit and the script runner it installs.
 
@@ -46,7 +47,7 @@ ViceGaragePics is one of a set of plugins that overhaul how the game keeps your 
 
 ## Install
 
-1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases) 0.9.5 or later, with its own installer. It goes in the folder of the program that runs
+1. **Required:** install [VISE](https://github.com/letilav0/VISE/releases) 1.0.1 or later, with its own installer. It goes in the folder of the program that runs
    the game, and makes a `plugins` folder there.
 2. Download the zip from this repo's Releases page and copy `ViceGaragePics.asi` into that `plugins` folder. You can also
    build it yourself (below).

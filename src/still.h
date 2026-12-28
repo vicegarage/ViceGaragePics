@@ -92,6 +92,63 @@ inline bool facesElse(uint32_t a, uint32_t b) {
     constexpr int kTurned = 200;  // of 4095 from one side to the other
     return std::abs(static_cast<int>(a >> 8 & 4095) - static_cast<int>(b >> 8 & 4095)) > kTurned || std::abs(static_cast<int>(a >> 20) - static_cast<int>(b >> 20)) > kTurned;
 }
+// What stands on the car by something too thin to fill half of a block: a roof lamp on its bracket, a wing's blade on its struts. In one picture its link counted, in
+// the next, the car standing just as still, it did not, and the lamp was gone (B-112, 2026-12-28). So the points themselves decide: a piece joins the car when changed
+// points lead to it, over a short way. Gives the blocks that such a way runs through.
+inline std::vector<uint8_t> joinThin(std::vector<uint8_t>& solid, const std::vector<uint8_t>& most, const std::vector<uint8_t>& changed, int w, int h, int bw, int bh) {
+    std::vector<uint8_t> way(solid.size());
+    const auto left = [&](size_t b) { return most[b] && !solid[b]; };
+    bool any = false;
+    for (size_t b = 0; b < solid.size() && !any; b++) any = left(b);
+    if (!any) return way;
+    const int reach = w / 16;
+    const auto blockAt = [&](int x, int y) { return x / kBlock < bw && y / kBlock < bh ? static_cast<int>(static_cast<size_t>(y / kBlock) * bw + x / kBlock) : -1; };
+    // How many steps over changed points from the blocks of `from`, 0: further than the reach.
+    const auto steps = [&](const std::vector<uint8_t>& from) {
+        std::vector<uint16_t> away(changed.size());
+        std::vector<int> now, next;
+        for (int b = 0; b < bw * bh; b++)
+            if (from[b])
+                for (int j = 0; j < kBlock; j++)
+                    for (int i = 0; i < kBlock; i++)
+                        if (const int k = (b / bw * kBlock + j) * w + b % bw * kBlock + i; changed[k]) away[k] = 1, now.push_back(k);
+        for (int n = 2; n <= reach && !now.empty(); n++, now.swap(next), next.clear())
+            for (const int at : now) {
+                const int x = at % w, y = at / w;
+                for (int j = (std::max)(y - 1, 0); j <= (std::min)(y + 1, h - 1); j++)
+                    for (int i = (std::max)(x - 1, 0); i <= (std::min)(x + 1, w - 1); i++)
+                        if (const int k = j * w + i; changed[k] && !away[k]) away[k] = static_cast<uint16_t>(n), next.push_back(k);
+            }
+        return away;
+    };
+    const std::vector<uint16_t> car = steps(solid);
+    std::vector<uint8_t> joined(solid.size()), seen(solid.size());
+    std::vector<int> piece;
+    any = false;
+    for (int s = 0; s < bw * bh; s++) {
+        if (!left(s) || seen[s]) continue;
+        piece.assign(1, s), seen[s] = 1;
+        bool hangs = false;
+        for (size_t n = 0; n < piece.size(); n++) {
+            const int x = piece[n] % bw, y = piece[n] / bw;
+            for (int j = 0; j < kBlock; j++)
+                for (int i = 0; i < kBlock; i++) hangs |= car[static_cast<size_t>(y * kBlock + j) * w + x * kBlock + i] != 0;
+            for (int j = (std::max)(y - 1, 0); j <= (std::min)(y + 1, bh - 1); j++)
+                for (int i = (std::max)(x - 1, 0); i <= (std::min)(x + 1, bw - 1); i++)
+                    if (const int k = j * bw + i; left(k) && !seen[k]) seen[k] = 1, piece.push_back(k);
+        }
+        if (hangs && piece.size() >= 3)
+            for (const int b : piece) joined[b] = 1, any = true;
+    }
+    if (!any) return way;
+    const std::vector<uint16_t> back = steps(joined);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            if (const size_t i = static_cast<size_t>(y) * w + x; car[i] && back[i] && car[i] + back[i] <= reach)
+                if (const int b = blockAt(x, y); b >= 0) way[b] = 1;
+    for (size_t b = 0; b < solid.size(); b++) solid[b] |= joined[b];
+    return way;
+}
 inline Outline outline(const Layer& paint, const Layer& paintEmpty, const Layer& facing = {}, const Layer& facingEmpty = {}) {
     Outline o;
     const int w = o.w = paint.width, h = o.h = paint.height;
@@ -143,6 +200,7 @@ inline Outline outline(const Layer& paint, const Layer& paintEmpty, const Layer&
                     if (const int k = j * bw + i; most[k] && !solid[k]) solid[k] = 1, stack.push_back(k);
         }
     }
+    const std::vector<uint8_t> way = wall ? joinThin(solid, most, o.changed, w, h, bw, bh) : std::vector<uint8_t>(solid.size());
     Box b{bw, bh, 0, 0};
     for (int y = 0; y < bh; y++)
         for (int x = 0; x < bw; x++)
@@ -159,7 +217,7 @@ inline Outline outline(const Layer& paint, const Layer& paintEmpty, const Layer&
             int n = 0;
             for (int j = -1; j <= 1; j++)
                 for (int i = -1; i <= 1; i++) n += isSolid(x + i, y + j);
-            o.kind[static_cast<size_t>(y) * bw + x] = static_cast<uint8_t>(n == 9 ? 2 : n ? 1 : 0);
+            o.kind[static_cast<size_t>(y) * bw + x] = static_cast<uint8_t>(n == 9 ? 2 : n || way[static_cast<size_t>(y) * bw + x] ? 1 : 0);
         }
     if (wall) {  // along the edge only what hangs together with the inside
         std::vector<uint8_t> holds(o.changed.size());

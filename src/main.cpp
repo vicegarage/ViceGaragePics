@@ -603,6 +603,10 @@ uint64_t objectOf(Vehicle v) {
     alignas(16) Vehicle h = v;
     return game<uint64_t>(0xD35050, &h);
 }
+void sayRoom() {
+    if (camera::g_stopped) logf("the game stopped in one of its own functions while a picture was copied: no more pictures until the next start");
+    else if (camera::g_noRoom) logf("the game's memory is too full for a picture now: tried again later");
+}
 void make(const std::vector<cars::Car>& missing) {
     const uint64_t began = GetTickCount64();
     const Times before = g_times;
@@ -615,7 +619,10 @@ void make(const std::vector<cars::Car>& missing) {
         if (stood) comeAlong();
         if (stood || g_studio.build()) {
             waitMs(stood || g_studio.emptyLayer.count(g_studio.view(36)) ? 300 : 2500);  // the walls come in; with a picture of the empty studio already kept, the car's own wait covers that
-            if (!shootEmpty(36)) for (const cars::Car& c : missing) wait(c.key);
+            if (!shootEmpty(36)) {
+                sayRoom();
+                for (const cars::Car& c : missing) wait(c.key);
+            }
             else
                 for (const cars::Car& c : missing) {
                     comeAlong();
@@ -665,6 +672,11 @@ void make(const std::vector<cars::Car>& missing) {
                     g_studio.removeCar();
                     for (int i = 0; i < 8; i++) camera::frame();
                     logf("car %08X: %s in %llu ms", c.key, ok ? "done" : "no picture", static_cast<unsigned long long>(GetTickCount64() - from));
+                    if (!ok && (camera::g_noRoom || camera::g_stopped)) {  // the others would fare no better now
+                        sayRoom();
+                        for (const cars::Car* w = &c + 1; w < missing.data() + missing.size(); w++) wait(w->key);
+                        break;
+                    }
                 }
         }
         g_studioUntil = GetTickCount64() + kStays;
@@ -928,13 +940,25 @@ void script() {
             continue;
         }
         saidFull = false;
+        if (camera::g_stopped) continue;
+        // The game's memory was too full for a copy: all wait together, each time longer.
+        static uint64_t roomAt = 0;
+        static int noRoom = 0;
+        if (!todo.empty() && GetTickCount64() < roomAt) {
+            again = roomAt;
+            continue;
+        }
         // Every photograph asked for, with why and how often it has been asked for since the plugin started (the user, 2026-12-18: to see it is not too often).
         static std::map<uint32_t, int> asked;
         for (const cars::Car& c : todo) logf("photograph wanted: car %08X, look %016llX, because %s; asked for %d times since the start", c.key, static_cast<unsigned long long>(c.look), because[c.key].c_str(), ++asked[c.key]);
         std::vector<cars::Car> ready;
         for (const cars::Car& c : todo)
             if (const auto w = g_again.find(c.key); w == g_again.end() || w->second.at <= GetTickCount64() || why) ready.push_back(c);
-        if (!ready.empty()) make(ready);
+        if (!ready.empty()) {
+            make(ready);
+            if (camera::g_noRoom) roomAt = GetTickCount64() + (std::min)(300000, 20000 << (std::min)(noRoom, 4)), noRoom++;
+            else noRoom = 0;
+        }
         for (const cars::Car& c : ready)  // one that failed is tried again with the others
             if (!g_again.count(c.key)) anew.erase(std::remove(anew.begin(), anew.end(), c.key), anew.end());
         g_left = static_cast<int>(anew.size());

@@ -260,6 +260,11 @@ constexpr CodeSum kStillCode[] = {{kItemNew, 8, 0x630C1CBC810CD398ull}, {kItemCo
     {kItemFree, 8, 0x9D526B698567FC3Cull}, {kTexDesc, 8, 0xC20A471A2AEFF874ull}, {kTexNew, 8, 0xE2EAC57E42B80A6Eull}, {kTexLock, 8, 0x1D8C6E68BC5519D1ull},
     {kTexUnlock, 8, 0x56CF3D0F4BF2505Full}, {kStateAsk, 24, 0x2230E5ED0D3AECDBull}, {kStateSend, 16, 0x44659014E96B6F0Dull}};
 
+// Every copy is kept in the game's own memory, over 30 MB a layer on a 4K screen. When that is full, the game's own way in stops the game: it takes a lock and raises a breakpoint. So the
+// allocator itself is asked first: it answers null. (vtable: the first is allocate(this, bytes, alignment).) The one of a thread goes before the one of all.
+constexpr uint32_t kAllocator = 0xAAD45B0, kThreadAllocator = 0x13A8, kFreeMemory = 0x3AB0, kBitsOf = 0x4D9F3C0;
+constexpr CodeSum kRoomCode[] = {{kFreeMemory, 16, 0xE9C4A859169EE7C1ull}, {kBitsOf, 16, 0x2390E98C5B032226ull}};
+constexpr size_t kLeave = 8 << 20;  // four of these stay for the game itself
 
 struct Grab { uint64_t texture = 0, item = 0; };
 inline Grab g_grabs[7];  // 0 the finished picture, then the layers drawn before any light: 1 paint colour, 2 surface, 3 how much it mirrors, 4 kind, 6 the car's clear coat
@@ -267,6 +272,8 @@ inline std::atomic<bool> g_more{false};  // the finished picture and layer 5 too
 inline std::atomic<int> g_step{0};  // 0 nothing, 1 copy wanted, 2 copy recorded, 3 release wanted, 4 texture wanted, 5 its pixels, -1 failed
 inline std::atomic<uint32_t> g_drawn{0};
 inline const void* g_pixels = nullptr;
+inline std::atomic<bool> g_noRoom{false};   // the last copy was not made: the game's memory is too full
+inline std::atomic<bool> g_stopped{false};  // the game stopped inside one of its functions: one of its locks may be held for good, so none of them is called again
 inline uint64_t g_made = 0;
 
 // How far into a thread's slots the game's own block is, bytes. 0 when the game is the program itself. When it runs inside another one, that one has changed every
@@ -305,6 +312,37 @@ inline bool layersAre(uint64_t context, uint16_t state) {
     return true;
 }
 
+// Whether the game's memory has room for copies of these textures, with some left for the game. On the drawing thread.
+inline bool roomFor(const uint64_t* textures, int n) {
+    const uint64_t block = threadBlock();
+    void* a = block ? *reinterpret_cast<void**>(block + kThreadAllocator) : nullptr;
+    if (!a) a = *reinterpret_cast<void**>(g_base + kAllocator);
+    if (!a) return false;
+    const auto ask = **reinterpret_cast<void* (***)(void*, size_t, size_t)>(a);
+    void* got[16] = {};
+    int all = 0;
+    bool room = true;
+    for (int i = 0; room && i < n + 4 && all < 16; i++) {
+        size_t bytes = kLeave;
+        if (i < n) {
+            if (!textures[i]) continue;
+            const size_t row = (get<uint16_t>(textures[i] + 0x38) * size_t{game<uint32_t>(kBitsOf, get<uint8_t>(textures[i] + 0x3F))} / 8 + 255) & ~size_t{255};
+            bytes = row * get<uint16_t>(textures[i] + 0x3A) + 0x20000;  // more than what is asked for
+        }
+        room = (got[all] = ask(a, bytes, 16)) != nullptr;
+        all += room;
+    }
+    while (all) game<void>(kFreeMemory, got[--all]);
+    return room;
+}
+inline void freeItems() {
+    for (Grab& g : g_grabs)
+        if (g.item) game<void>(kItemFreeCopy, g.item), game<void>(kItemFree, g.item), g = {};
+}
+inline int onFault(uint32_t code) {
+    if (code == EXCEPTION_BREAKPOINT) g_stopped = true;
+    return EXCEPTION_EXECUTE_HANDLER;
+}
 inline int stillStep(int what) {
     __try {
         const uint64_t context = drawingContext();
@@ -316,16 +354,19 @@ inline int stillStep(int what) {
                 const uint64_t target = layers ? get<uint64_t>(layers + 8ull * (i - 1)) : 0;
                 from[i] = target ? get<uint64_t>(target + 8) : 0;
             }
+            uint64_t want[7] = {};
             for (int i = 0; i < 7; i++) {
                 const bool ours = from[i] && get<uint64_t>(from[i]) == reinterpret_cast<uint64_t>(g_base) + 0x61ECDB0;
                 const bool wanted = i == 1 || i == 2 || i == 3 || i == 4 || i == 6;  // what our own light is worked out from
                 if (!ours && wanted) return -1;
-                if (!ours || (!wanted && !g_more)) continue;
-                g_grabs[i].texture = from[i];
-                g_grabs[i].item = game<uint64_t>(kItemNew, from[i]);
-                if (!g_grabs[i].item && wanted) return -1;
+                if (ours && (wanted || g_more)) want[i] = from[i];
             }
-            if (!layersAre(context, kRead) || !layersAre(context, kCopyFrom)) return -1;
+            freeItems();  // of a try that came to nothing
+            g_noRoom = !roomFor(want, 7);
+            if (g_noRoom) return -1;
+            for (int i = 0; i < 7; i++)
+                if (want[i]) g_grabs[i] = {want[i], game<uint64_t>(kItemNew, want[i])};
+            if (!layersAre(context, kRead) || !layersAre(context, kCopyFrom)) return freeItems(), -1;
             for (const Grab& g : g_grabs) {
                 if (!g.item) continue;
                 *reinterpret_cast<uint8_t*>(context + 0x121A4) = 1;
@@ -335,8 +376,7 @@ inline int stillStep(int what) {
             return 2;
         }
         if (what == 3) {
-            for (Grab& g : g_grabs)
-                if (g.item) game<void>(kItemFreeCopy, g.item), game<void>(kItemFree, g.item), g = {};
+            freeItems();
             return 0;
         }
         if (what == 4) {
@@ -357,7 +397,7 @@ inline int stillStep(int what) {
             game<void>(kTexUnlock, static_cast<void*>(&lock));
             return lock.to && lock.pitch >= row ? 0 : -1;
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } __except (onFault(GetExceptionCode())) {
         return -1;
     }
     return what;
@@ -390,12 +430,15 @@ inline bool codeAsExpected() {
             logf("the game's code at %X is not what was expected", c.at);
             return false;
         }
+    for (const CodeSum& c : kRoomCode)
+        if (!codeIs(c)) return logf("the game's code at %X is not what was expected", c.at), false;
     return true;
 }
 
 // The mirror's layers as they are now; nothing waits for the card.
 inline bool copyLayers() {
-    g_step = 1;
+    if (g_stopped) return false;
+    g_noRoom = false, g_step = 1;
     if (!waitStep(2)) return g_step = 0, false;
     for (const uint32_t then = g_drawn; g_drawn - then < 6;) frame();
     return true;
@@ -405,11 +448,11 @@ inline still::Layer layerOf(int i) {
     if (!t || !*reinterpret_cast<uint64_t*>(t + 0x50)) return {};  // read in place: not the copy we asked for
     return {*reinterpret_cast<const uint8_t**>(t + 0x18), *reinterpret_cast<uint16_t*>(t + 8), *reinterpret_cast<uint16_t*>(t + 0xA), static_cast<int>(*reinterpret_cast<uint32_t*>(t + 0x58))};
 }
-inline void releaseLayers() { g_step = 3, waitStep(0); }
+inline void releaseLayers() { if (!g_stopped) g_step = 3, waitStep(0); }
 
 // A texture out of kWidth x kHeight pixels, which must stay until this returns. 0 when the game made none.
 inline uint64_t textureOf(const std::vector<uint32_t>& pixels) {
-    if (pixels.size() != static_cast<size_t>(kWidth) * kHeight) return 0;
+    if (g_stopped || pixels.size() != static_cast<size_t>(kWidth) * kHeight) return 0;
     g_pixels = pixels.data(), g_made = 0, g_step = 4;
     if (!waitStep(0)) return g_step = 0, 0;
     return isTexture(g_made) ? g_made : 0;

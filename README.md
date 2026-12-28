@@ -5,7 +5,7 @@
 A GTA VI **story mode** mod that shows a picture of each of your registered cars in the game's own car delivery app, which
 otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-vicegarage-suite) of plugins.
 
-- Every picture is of **your** car, with its paint and its parts, on a clear background. It works for every
+- Every picture is of **your** car, washed, with its paint and its parts, on a clear background. It works for every
   vehicle you can register, whatever its size.
 - A picture is taken when you register a car and when you change one at a mod shop. Pictures are kept as files, so they
   come back instantly the next time you play.
@@ -16,6 +16,8 @@ otherwise lists them by name only. Part of the [ViceGarage suite](#part-of-the-v
 - It works with Tequila's native PC renderer too, from Tequila 0.7.2 on.
 
 <p align="center"><img src="images/garage.jpg" width="800" alt="Pictures the mod took of cars, pickups, a motorbike and boats"></p>
+
+<p align="center"><img src="images/clean.jpg" width="800" alt="The same cars before 0.4.0 and now: clean, with a light that shows their shape"></p>
 
 <p align="center"><img src="images/app.jpg" width="800" alt="The Pictures tab of the ViceGarage app: the picture size, and Take all pictures again"></p>
 
@@ -36,14 +38,14 @@ ViceGaragePics is one of a set of plugins that overhaul how the game keeps your 
 - [ViceGarage](https://github.com/vicegarage/vicegarage): four parking lots to buy in the realty app on your phone, with
   172 spaces in all.
 - ViceGaragePics (this one): a picture of each of your cars in the car delivery app.
-- [ViceGarageBoats](https://github.com/vicegarage/ViceGarageBoats): four marinas for your boats, boat shops and boat delivery.
+- [ViceGarageBoats](https://github.com/vicegarage/ViceGarageBoats): five marinas for your boats, boat shops and boat delivery.
 
 ## Before you install
 
 > **Early work in progress.**
 
 - It doesn't change your save. The pictures are kept in a `ViceGaragePics` folder next to the mod.
-- A picture takes about three seconds per car. You can keep playing, while it's taken.
+- A picture takes some 5 to 10 seconds per car. After the update to 0.4.0, all are taken again once. You can keep playing, while it's taken.
 
 ## Install
 

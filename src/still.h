@@ -189,6 +189,12 @@ inline Outline outline(const Layer& paint, const Layer& paintEmpty, const Layer&
     return o;
 }
 
+// Is there a car in the studio, cut off at the picture's edge or not?
+inline bool carThere(const Layer& paint, const Layer& paintEmpty, const Layer& facing = {}, const Layer& facingEmpty = {}) {
+    const Outline o = facing.data && facingEmpty.data ? outline(paint, paintEmpty, facing, facingEmpty) : outline(paint, paintEmpty);
+    return o.car.x1 > o.car.x0;
+}
+
 // The still itself, as large as the car fits. colour(x, y, c) gives a pixel's colour for the screen, 0 to 1 before the screen's curve, or says false where one
 // looks through the car at the room (between spokes, under a roll bar); at most `most` by `most` of them are mixed into one.
 template <class Colour> void fill(Result& r, const Outline& o, int width, int height, int most, const Colour& colour) {

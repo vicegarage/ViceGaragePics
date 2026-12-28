@@ -543,9 +543,25 @@ void partsFromAfar() {
     nat::invoke<void>(0xEFAB646D8ED43960ull, set);  // DESTROY_ITEMSET
 }
 
-// A car just made may still change while its model and paint come in (not proven: what looked like that on 2026-12-17 may have been the camera zooming). So
-// before the photograph: copies of the paint layer a second apart until two show next to no change (an unchanged studio: under 0.008 of the samples), at most 5.
+// A car just made is not in the picture yet: it comes about a second later, and its last parts (spokes, a grille) some 0.1 s after it. Without looking for the car
+// itself two copies of the empty studio passed for a car that had settled, and the photograph came right after it appeared, often without its spokes (B-082,
+// 2026-12-28: a third of the cars in Tequila's native mode at 4K). So before the photograph: until the car can be seen, then kPartsMs for its parts, then copies of
+// the paint layer until two show next to no change (an unchanged studio: under 0.008 of the samples), five at most.
+constexpr uint64_t kPartsMs = 400, kSeenMs = 5000;
 bool settled() {
+    const int view = g_studio.view(static_cast<int>(camera::g_angle));
+    const uint64_t began = GetTickCount64();
+    uint64_t seen = 0;
+    while (!seen && GetTickCount64() - began < kSeenMs) {
+        if (!camera::copyLayers()) return false;
+        bool there = false;
+        const still::Layer paint = camera::layerOf(1), facing = camera::layerOf(2);
+        apart([&] { there = still::carThere(paint, g_studio.emptyLayer[view], facing, g_studio.emptyFacing[view]); });
+        camera::releaseLayers();
+        if (there) seen = GetTickCount64();
+        else waitMs(50);
+    }
+    if (seen) waitMs(static_cast<int>(kPartsMs));  // never seen: the photograph says what is wrong
     std::vector<uint32_t> last, now;
     int calm = 0, copies = 0;
     float change = -1;
@@ -568,7 +584,8 @@ bool settled() {
         last.swap(now);
         if (calm < 1) waitMs(400);  // was 900 while the studio followed the camera
     }
-    logf("car settled after %d copies (last change %.4f)", copies, change);
+    if (seen) logf("car seen after %llu ms, settled after %d copies (last change %.4f)", static_cast<unsigned long long>(seen - began), copies, change);
+    else logf("car not seen in %llu ms", static_cast<unsigned long long>(kSeenMs));
     return true;  // a car that keeps changing is photographed all the same
 }
 

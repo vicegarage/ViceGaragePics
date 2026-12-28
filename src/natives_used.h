@@ -42,9 +42,12 @@ namespace STREAMING {
 	static inline void SET_HD_AREA(Vector3 p0, float p1) { nat::invoke<void>(0x05CA34B247746FA5ull, p0, p1); }
 }
 namespace VEHICLE {
+	static inline void _RESET_ALL_VEHICLE_DIRT(Entity p0) { nat::invoke<void>(0x64F3F1110638A77Eull, p0); }
+	static inline void _SET_INTERIOR_DIRT_LEVEL(Entity p0, float p1) { nat::invoke<void>(0x5575CDEB38C8B5A0ull, p0, p1); }
 	static inline void DELETE_VEHICLE(Any p0) { nat::invoke<void>(0x73B58F071DF56F62ull, p0); }
 	static inline void REQUEST_VEHICLE_HIGH_DETAIL_MODEL(Entity p0) { nat::invoke<void>(0x742DDCA87B47E108ull, p0); }
 	static inline void SET_FORCE_HD_VEHICLE(Entity p0, BOOL p1) { nat::invoke<void>(0xEDCA3A43F7A24C2Bull, p0, p1); }
+	static inline void SET_VEHICLE_DIRT_LEVEL(Entity p0, float p1) { nat::invoke<void>(0x116EA2F58A73CB9Full, p0, p1); }
 	static inline void SET_VEHICLE_ENGINE_ON(Entity p0, BOOL p1, BOOL p2, BOOL p3) { nat::invoke<void>(0x3465D18749B305EBull, p0, p1, p2, p3); }
 	static inline void SET_VEHICLE_HANDBRAKE(Entity p0, BOOL p1) { nat::invoke<void>(0x3B1668EF6E41AE51ull, p0, p1); }
 	static inline void SET_VEHICLE_LIGHTS(Entity p0, int p1) { nat::invoke<void>(0x6AD351829D60F5F1ull, p0, p1); }

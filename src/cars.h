@@ -5,7 +5,7 @@
 
 namespace cars {
 constexpr uint32_t kCount = 0xA4B9C2C, kRecords = 0xA4B9C30;
-constexpr uint64_t kPictureVersion = 2;  // another number: every picture is made again
+constexpr uint64_t kPictureVersion = 3;  // another number: every picture is made again
 
 // What a look is made of, kept to say in the log which of it changed (2026-12-18: the pink Cheetah's look went back and forth between
 // the saved record and the one the game writes while the car is used).
@@ -234,6 +234,8 @@ inline bool spawn(const Car& car, const Vector3& at, float heading, Vehicle* out
         if (t.error || !t.made.valid()) return logf("car %08X: the game refused it", car.key), false;
         memcpy(out, &t.made, sizeof(Entity));
         const int look = applyLook(out, car.key);
+        // The game makes each copy with some dirt, more or less by chance (0.27 to 0.71 of 1 seen, 2026-12-28), whatever the look says. Off, as in the car wash. Only the copy.
+        VEHICLE::SET_VEHICLE_DIRT_LEVEL(*out, 0.0f), VEHICLE::_SET_INTERIOR_DIRT_LEVEL(*out, 0.0f), VEHICLE::_RESET_ALL_VEHICLE_DIRT(*out);
         logf("car %08X (base %08X): preset %08X, look applied: %d", car.key, car.base, static_cast<uint32_t>(preset), look);
         return true;
     }

@@ -311,6 +311,22 @@ inline float room(const float* d, float blur) {
     };
     return 0.20f + 0.10f * d[2] + smooth(.55f - .5f * blur, .80f + .2f * blur, d[2]) * 1.3f + strip(.28f, .10f, .70711f, .70711f, 1.5f) + strip(.22f, .08f, -.98769f, -.15643f, 0.7f);
 }
+// Four narrow tubes over the car, along it. Only the clear coat mirrors them: bright lines that show the shape of glossy paint, black and dark red above all,
+// and leave its colour alone (chosen by the user from pictures, 2026-12-28; a stronger light everywhere had spoiled the colours).
+// p: the point, d: where a mirror there looks; both from the middle of the car, in metres for one that fits the usual studio, larger ones shrunk to that.
+inline float tubes(const float* p, const float* d) {
+    constexpr float at[4][3] = {{2.7f, 1.15f, .055f}, {1.25f, 2.6f, .07f}, {-.35f, 2.9f, .07f}, {-2.6f, 2.2f, .07f}};  // x, z, how thick
+    float sum = 0;
+    const float flat = d[0] * d[0] + d[2] * d[2] + 1e-6f;
+    for (const auto& a : at) {
+        const float x = a[0] - p[0], z = a[1] - p[2], t = (x * d[0] + z * d[2]) / flat;
+        if (t <= 0) continue;
+        const float dx = x - t * d[0], dz = z - t * d[2], along = p[1] + t * d[1];
+        sum += std::exp(-(dx * dx + dz * dz) / (a[2] * a[2])) * (1 - smooth(2.6f, 3.4f, std::abs(along)));
+    }
+    return sum;
+}
+constexpr float kTubes = 15;  // how strong
 // One pixel's colour for the screen, 0 to 1 before the screen's curve.
 // through: the room is seen here through the car's glass, front and back: dark glass instead.
 inline void shade(const Layers& l, const Studio& s, int x, int y, bool through, float* out) {
@@ -328,6 +344,8 @@ inline void shade(const Layers& l, const Studio& s, int x, int y, bool through, 
     ne = std::clamp(ne, 0.0f, 1.0f);
     float seen[3];  // where a mirror here looks
     for (int k = 0; k < 3; k++) seen[k] = 2 * ne * n[k] - eye[k];
+    float place[3];  // where the point is, as if as far from the camera as the car's middle: near enough, there is no layer that tells
+    for (int k = 0; k < 3; k++) place[k] = (-s.ahead[k] - eye[k] * el) * 6.845f;
     // Light on matt surfaces: more from above than from the floor, a key light from the camera's left and above, a weak one from the right.
     constexpr float key[3] = {0.14938f, 0.74690f, 0.64732f}, fill[3] = {0.80822f, -0.30308f, 0.50514f};
     float half[3], hl = 0, nk = 0, nf = 0, nh = 0;
@@ -340,11 +358,12 @@ inline void shade(const Layers& l, const Studio& s, int x, int y, bool through, 
     const float edge = (1 - ne) * (1 - ne) * (1 - ne) * (1 - ne) * (1 - ne);  // mirrors more when looked at flatly
     const float matt = room(seen, (1 - smoothness) * .9f) * (0.25f + 0.75f * smoothness * smoothness), sharp = room(seen, .02f);
     const float power = 20 + 900 * smoothness * smoothness * smoothness, glint = std::pow(nh, power) * (power + 2) / 8 * nk * 0.9f, coatGlint = std::pow(nh, 1500.0f) * 40 * nk;
+    const float lines = coat > 0 ? tubes(place, seen) * kTubes : 0;
     const float coatMirrors = (0.04f + 0.20f * edge) * coat, glassMirrors = 0.08f + 0.92f * edge;
     for (int k = 0; k < 3; k++) {
         const float colour = through ? 0.012f : s.table[p >> (8 * k) & 255], straight = (std::min)(s.table[m >> (8 * k) & 255] * 2.2f, 1.0f), mirrors = straight + (1 - straight) * edge * 0.25f;
         float body = colour * light * (1 - mirrors * .5f) + (matt + glint) * mirrors;
-        body = body * (1 - coatMirrors * .6f) + (sharp + coatGlint) * coatMirrors;
+        body = body * (1 - coatMirrors * .6f) + (sharp + coatGlint + lines) * coatMirrors;
         const float window = colour * light * 0.30f * (1 - glassMirrors) + sharp * glassMirrors;
         float c = (body * (1 - glass) + window * glass) * 0.84f;
         c = (std::min)(c / (1 + c * 0.28f), 1.0f);            // bright places bend over

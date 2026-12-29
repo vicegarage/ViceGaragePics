@@ -1,0 +1,23 @@
+{
+  "Garage": "車庫",
+  "Pictures": "照片",
+  "Boats": "船隻",
+  "Price": "價格",
+  "No": "否",
+  "Yes, {action}": "是，{action}",
+  "Nothing to set up yet.": "尚無可設定的項目。",
+  "One moment...": "請稍候...",
+  "Back": "返回",
+  "The ViceGarage app on your phone needs VISE's Luau scripts (vise-luau.asi, part of VISE's default install).": "手機上的 ViceGarage App 需要 VISE 的 Luau 腳本（vise-luau.asi，VISE 預設安裝的一部分）。",
+  "Picture size": "照片大小",
+  "In the car delivery app. You see it the next time you open that app.": "在送車應用程式中顯示。下次開啟該應用程式時即可看到。",
+  "Take all pictures again": "重新拍攝所有照片",
+  "Starts when you are back": "返回後開始",
+  "{count} still to do": "還有 {count} 張未拍",
+  "The pictures are taken while you play, outdoors. Each old one stays until its new one is done.": "照片會在你遊玩時於戶外拍攝。每張舊照片會保留到新照片拍好為止。",
+  "{count} car": "{count} 輛車",
+  "{count} cars": "{count} 輛車",
+  "For when a car in the delivery app doesn't look as it does now. The pictures are taken while you play, outdoors.": "當送車應用程式中的車輛外觀與現在不同時使用。照片會在你遊玩時於戶外拍攝。",
+  "take them": "拍攝",
+  "Take new pictures of all your cars?": "要為你所有的車重新拍攝照片嗎？"
+}

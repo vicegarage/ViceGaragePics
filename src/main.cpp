@@ -6,6 +6,7 @@
 #include <thread>
 #include "app.h"
 #include "family.h"
+#include "words.h"
 #include "share.h"
 #include "volume.h"
 
@@ -748,25 +749,25 @@ enum { kSize, kAgain, kRows };
 int32_t rows(family::Row* out, int32_t room) {
     if (room < kRows) return 0;
     family::Row& z = out[kSize] = {sizeof(family::Row), family::kCanChange};
-    snprintf(z.label, sizeof(z.label), "Picture size");
+    words::fill(z.label, TR("Picture size"));
     snprintf(z.value, sizeof(z.value), "%d%%", app::g_percent.load());
     for (int i = 0, n = 0; i < app::kSizes; i++) n += snprintf(z.options + n, sizeof(z.options) - n, i ? "|%d%%" : "%d%%", app::kLeast + i * app::kStep);
-    snprintf(z.note, sizeof(z.note), "In the car delivery app. You see it the next time you open that app.");
+    words::fill(z.note, TR("In the car delivery app. You see it the next time you open that app."));
     family::Row& r = out[kAgain] = {sizeof(family::Row)};
     const int cars = g_cars, left = g_left;
-    snprintf(r.label, sizeof(r.label), "Take all pictures again");
+    words::fill(r.label, TR("Take all pictures again"));
     if (g_asked || left > 0) {
-        if (g_asked) snprintf(r.state, sizeof(r.state), "Starts when you are back");
-        else snprintf(r.state, sizeof(r.state), "%d still to do", left);
-        snprintf(r.note, sizeof(r.note), "The pictures are taken while you play, outdoors. Each old one stays until its new one is done.");
+        if (g_asked) words::fill(r.state, TR("Starts when you are back"));
+        else words::fill(r.state, TR("{count} still to do"), {{"count", words::Number(left)}});
+        words::fill(r.note, TR("The pictures are taken while you play, outdoors. Each old one stays until its new one is done."));
         return kRows;
     }
-    if (cars >= 0) snprintf(r.state, sizeof(r.state), cars == 1 ? "%d car" : "%d cars", cars);
-    snprintf(r.note, sizeof(r.note), "For when a car in the delivery app doesn't look as it does now. The pictures are taken while you play, outdoors.");
+    if (cars >= 0) words::fill(r.state, cars == 1 ? TR("{count} car") : TR("{count} cars"), {{"count", words::Number(cars)}});
+    words::fill(r.note, TR("For when a car in the delivery app doesn't look as it does now. The pictures are taken while you play, outdoors."));
     if (cars <= 0) return kRows;
     r.does = family::kCanSelect;
-    snprintf(r.select, sizeof(r.select), "take them");
-    snprintf(r.ask, sizeof(r.ask), "Take new pictures of all your cars?");
+    words::fill(r.select, TR("take them"));
+    words::fill(r.ask, TR("Take new pictures of all your cars?"));
     return kRows;
 }
 void press(int32_t row, int32_t key) {

@@ -1,0 +1,23 @@
+{
+  "Garage": "Garage",
+  "Pictures": "Pictures",
+  "Boats": "Boats",
+  "Price": "Price",
+  "No": "No",
+  "Yes, {action}": "Yes, {action}",
+  "Nothing to set up yet.": "Nothing to set up yet.",
+  "One moment...": "One moment...",
+  "Back": "Back",
+  "The ViceGarage app on your phone needs VISE's Luau scripts (vise-luau.asi, part of VISE's default install).": "The ViceGarage app on your phone needs VISE's Luau scripts (vise-luau.asi, part of VISE's default install).",
+  "Picture size": "Picture size",
+  "In the car delivery app. You see it the next time you open that app.": "In the car delivery app. You see it the next time you open that app.",
+  "Take all pictures again": "Take all pictures again",
+  "Starts when you are back": "Starts when you are back",
+  "{count} still to do": "{count} still to do",
+  "The pictures are taken while you play, outdoors. Each old one stays until its new one is done.": "The pictures are taken while you play, outdoors. Each old one stays until its new one is done.",
+  "{count} car": "{count} car",
+  "{count} cars": "{count} cars",
+  "For when a car in the delivery app doesn't look as it does now. The pictures are taken while you play, outdoors.": "For when a car in the delivery app doesn't look as it does now. The pictures are taken while you play, outdoors.",
+  "take them": "take them",
+  "Take new pictures of all your cars?": "Take new pictures of all your cars?"
+}

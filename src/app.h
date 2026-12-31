@@ -179,6 +179,7 @@ inline std::atomic<uint32_t> g_kindRow{0}, g_kindThen{0}, g_kindNow{0}, g_kindCa
 inline SRWLOCK g_rowNoteLock = SRWLOCK_INIT;
 inline std::string g_rowNote;  // every row left plain for its icon; logged by the script
 inline std::atomic<bool> g_unknown{false};  // a car in the lists that we don't know to be the player's: the script looks through what they own again
+inline std::vector<uint32_t> g_strange;     // those cars; under g_rowNoteLock
 inline std::vector<uint32_t> carsOnScreen(uint64_t field) {
     // With the owned cars as last found: to walk through all the player owns takes 30 to 170 ms, and a registered car is looked for when it is registered.
     // A car is theirs by its record or by who owns it: the game can drop the look of one that stays registered.
@@ -190,7 +191,12 @@ inline std::vector<uint32_t> carsOnScreen(uint64_t field) {
     if (scan(field, 0x20000, 0x1000, ours, out, lists, slot) || scan(get<uint64_t>(field), 0x20000, 0x1000, ours, out, lists, slot)) {
         g_found.atPage++;
         for (const uint32_t key : out)
-            if (key && std::find(ours.begin(), ours.end(), key) == ours.end()) g_unknown = true;
+            if (key && std::find(ours.begin(), ours.end(), key) == ours.end()) {
+                AcquireSRWLockExclusive(&g_rowNoteLock);
+                if (std::find(g_strange.begin(), g_strange.end(), key) == g_strange.end()) g_strange.push_back(key);
+                ReleaseSRWLockExclusive(&g_rowNoteLock);
+                g_unknown = true;
+            }
         // The icons are kept from rows matched earlier with the same order: a page's rows can come in more than one batch, each finding the lists anew
         // (2026-12-18 10:48: resetting them here lost the first two rows' icons, and those rows stayed plain on the next opening).
         if (out != g_lastOrder) g_lastOrder = out, g_lastKinds.assign(out.size(), 0);

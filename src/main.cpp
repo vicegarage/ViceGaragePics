@@ -30,6 +30,20 @@ bool load(const cars::Car& c, std::vector<uint32_t>& pixels) {  // found by the 
     fclose(f);
     return ok;
 }
+// The last picture of a car whose look the game does not have now: an impounded one after a save was loaded (B-146). Its file says which look that was,
+// so when the car is back, a new picture is only taken if it has changed.
+bool lastPicture(uint32_t key, cars::Car& c) {
+    char n[40];
+    snprintf(n, sizeof(n), "%08X-*.pic", key);
+    WIN32_FIND_DATAA d;
+    const HANDLE h = FindFirstFileA((g_folder + n).c_str(), &d);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    FindClose(h);
+    unsigned long long look = 0;
+    if (sscanf_s(d.cFileName + 9, "%16llX", &look) != 1 || !look) return false;
+    c = {}, c.key = key, c.look = look;
+    return true;
+}
 void save(const cars::Car& c, const std::vector<uint32_t>& pixels) {
     CreateDirectoryA(g_folder.c_str(), nullptr);
     // This car's older pictures go: the name starts with the car's key.
@@ -922,6 +936,20 @@ void script() {
             g_left = static_cast<int>(anew.size());
         }
         menu::g_cars = known;
+        if (ownersMayChange && known) {
+            std::vector<cars::Car> without;  // registered, but the game has no look of them now
+            std::vector<uint32_t> keys = cars::ownedKeys(false);
+            AcquireSRWLockExclusive(&app::g_rowNoteLock);
+            keys.insert(keys.end(), app::g_strange.begin(), app::g_strange.end()), app::g_strange.clear();
+            ReleaseSRWLockExclusive(&app::g_rowNoteLock);
+            std::sort(keys.begin(), keys.end()), keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+            for (const uint32_t key : keys)
+                if (cars::Car c; !seenNow.count(key) && !app::g_pictures.count(key) && lastPicture(key, c)) without.push_back(std::move(c));
+            if (!without.empty()) {
+                logf("%d registered without a look in the game (impounded?): their last pictures are shown", static_cast<int>(without.size()));
+                fromFiles(without);
+            }
+        }
         QueryPerformanceCounter(&t1), QueryPerformanceFrequency(&rate);
         if (why != 8 || !todo.empty())
             logf("check because of%s%s%s%s%s%s: %d cars, %d without their picture, %.2f ms", why & 1 ? " the start" : "", why & 2 ? " a loaded save" : "", why & 4 ? " a stored look" : "", why & 8 ? " a car linked to its owner" : "", why & 16 ? " the menu" : "", due ? " an earlier try" : "", known,
